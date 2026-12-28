@@ -8,6 +8,30 @@ While the hub serves the other computer it leaves a small data-link device on th
 
 Each computer switches the TV only to its own input. If the computer you switch to is off, or the TV is off, the picture stays as it is.
 
+## Build it yourself
+
+You need [Rust](https://rustup.rs). On a Mac you also need Xcode; run `macos/create-signing-identity.sh` once, in Terminal, so that macOS keeps your permissions when you install again. On Ubuntu you need either Docker or the packages `libgtk-4-dev` and `libadwaita-1-dev`.
+
+```bash
+git clone https://github.com/medking82/hubclip-app.git
+cd hubclip-app
+packaging/install.sh
+```
+
+`packaging/uninstall.sh` removes it again. A copy you built does not update itself.
+
+## Other hubs
+
+HubClip knows a hub by its USB numbers. These are the UGREEN CM691's; another hub that also leaves a data-link device on the computer it does not serve can be described in `~/.config/hubclip/config.toml` in the same way. This has not been tried with another hub.
+
+```toml
+[hub]
+vendor = 0x05e3
+hub_products = [0x0610, 0x0625]  # the hub itself, its USB 2 and USB 3 halves
+hub_version = 0x6604             # the hub's device version (bcdDevice)
+link_product = 0x0627            # the data-link device
+```
+
 ## Building and testing
 
 - `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`.
@@ -17,7 +41,7 @@ Each computer switches the TV only to its own input. If the computer you switch 
 
 ## Updates and packages
 
-`crates/core/src/update.rs` looks for `update.json` in the newest release. Its first line is an Ed25519 signature of the rest, which gives each system's file, size and SHA-256. An older or equal version is never installed. The public key is `crates/core/update-key.pub`.
+`crates/core/src/update.rs` looks for `update.json` in the newest release. Its first line is an Ed25519 signature of the rest, which gives each system's file, size and SHA-256. An older or equal version is never installed. The public key is `crates/core/update-key.pub`. HubClip looks a minute after it starts and then every six hours, and installs once its window is closed and the hub has been left alone for a minute.
 
 - **Ubuntu.** `packaging/linux/appimage.sh` compiles on Ubuntu 24.04 in Docker. The AppImage is an installer: it puts the same files in place as `packaging/install.sh`, using the system's GTK. An update runs its `install`, and the programs it replaced stay beside the new ones as `*.previous`.
 - **Mac.** `macos/dmg.sh` runs on a Mac, in Terminal. The app replaces itself and is started again. macOS ties permissions to the bundle identifier and the signing certificate, so every release must be signed with the same one.
