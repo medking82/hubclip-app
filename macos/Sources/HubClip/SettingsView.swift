@@ -80,26 +80,21 @@ struct SettingsView: View {
                     }
                 }
             }
-            if updates.supported || !LoginItem.hasService {
-                Section("HubClip") {
-                    if !LoginItem.hasService {
-                        Toggle("Open at login", isOn: $opensAtLogin)
-                            .onChange(of: opensAtLogin) { _, on in
-                                LoginItem.enabled = on
-                                opensAtLogin = LoginItem.enabled
-                            }
+            Section("HubClip") {
+                Toggle("Open at login", isOn: Binding { opensAtLogin } set: {
+                    LoginItem.enabled = $0
+                    opensAtLogin = LoginItem.enabled
+                })
+                if updates.supported {
+                    Toggle(isOn: $updatesAutomatically) {
+                        Text("Update automatically")
+                        Text("Installs new versions while you are not using HubClip.")
                     }
-                    if updates.supported {
-                        Toggle(isOn: $updatesAutomatically) {
-                            Text("Update automatically")
-                            Text("Installs new versions while you are not using HubClip.")
-                        }
-                        LabeledContent {
-                            Button("Check Now") { updates.look() }
-                        } label: {
-                            Text("Version")
-                            Text(verbatim: updates.words)
-                        }
+                    LabeledContent {
+                        Button("Check Now") { updates.look() }
+                    } label: {
+                        Text("Version")
+                        Text(verbatim: updates.words)
                     }
                 }
             }
@@ -108,6 +103,7 @@ struct SettingsView: View {
         .scrollBounceBehavior(.basedOnSize)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             canPaste = Paste.allowed
+            opensAtLogin = LoginItem.enabled
             clips.checkPermission()
         }
     }

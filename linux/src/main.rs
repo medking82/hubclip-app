@@ -84,6 +84,17 @@ fn open(app: &adw::Application, settings: bool) {
         Window::open(&app, state);
         if let Some(window) = visible(&app) {
             show_settings(&window);
+            // Opened only for the settings, so it goes with them.
+            if let Some(dialog) = window
+                .downcast_ref::<adw::ApplicationWindow>()
+                .and_then(|w| w.visible_dialog())
+            {
+                dialog.connect_closed(move |_| {
+                    // Until this is over, closing means the dialog.
+                    let window = window.clone();
+                    glib::idle_add_local_once(move || window.close());
+                });
+            }
         }
         drop(hold);
     });

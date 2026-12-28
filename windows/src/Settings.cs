@@ -30,6 +30,7 @@ namespace HubClip
         FrameworkElement clipboard, updates, tv, linked;
         TextBlock tvState, linkState, updateState;
         bool saving, pairing, clearing, closing;
+        CheckBox login;
 
         public Settings(Action<double> tint = null, Action<Window, bool> previewPanel = null, bool snapshot = false)
         {
@@ -50,6 +51,8 @@ namespace HubClip
             Build();
             if (snapshot) return;
             Closing += (s, e) => { if (!closing) { e.Cancel = true; Hide(); } };
+            // Windows can switch it off too, in Task Manager.
+            Activated += (s, e) => login.IsChecked = WindowsInstall.StartsAtLogin;
             Deactivated += (s, e) => previewPanel?.Invoke(this, false);
             LocationChanged += (s, e) =>
             {
@@ -127,7 +130,7 @@ namespace HubClip
 
             var system = Section(T("System", "系统"));
             var start = T("Start with Windows", "随 Windows 启动");
-            var login = Check(start, snapshot || WindowsInstall.StartsAtLogin, on => SetLogin(on));
+            login = Check(start, snapshot || WindowsInstall.StartsAtLogin, on => SetLogin(on));
             system.Children.Add(Line(start, login));
             system.Children.Add(Line((string)null, Button(T("Open Settings Folder", "打开设置文件夹"), OpenFolder)));
 

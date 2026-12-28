@@ -12,6 +12,8 @@ namespace HubClip
         public const string QuitEvent = @"Local\HubClip.Quit";
         public const string InstallLock = @"Local\HubClip.Install";
         const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        /// Where Windows keeps what Task Manager and its settings switched off.
+        const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         const string Name = "HubClip";
 
         public static string Executable => Assembly.GetEntryAssembly().Location;
@@ -25,7 +27,8 @@ namespace HubClip
             get
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(Run))
-                    return key?.GetValue(Name) is string;
+                using (var approved = Registry.CurrentUser.OpenSubKey(Approved))
+                    return key?.GetValue(Name) is string && !(approved?.GetValue(Name) is byte[] b && b.Length > 0 && (b[0] & 1) != 0);
             }
         }
 
@@ -36,6 +39,7 @@ namespace HubClip
                 if (start) key.SetValue(Name, Quote(executable));
                 else key.DeleteValue(Name, false);
             }
+            using (var approved = Registry.CurrentUser.OpenSubKey(Approved, true)) approved?.DeleteValue(Name, false);
         }
 
         public static bool Take(Mutex gate, int milliseconds)

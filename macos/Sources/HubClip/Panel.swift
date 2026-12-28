@@ -148,6 +148,7 @@ final class PanelState {
 
         init?(_ event: NSEvent) {
             if event.modifierFlags.contains(.command) {
+                if event.isCommandW { self = .escape; return }
                 guard let n = Int(event.charactersIgnoringModifiers ?? ""), n > 0 else { return nil }
                 self = .number(n)
                 return

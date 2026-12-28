@@ -851,7 +851,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hubclip"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "hubclip-core",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "hubclip-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "hubclip-ffi"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "hubclip-core",
  "thiserror",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "hubclip-windows"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "hubclip-core",

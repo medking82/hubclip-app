@@ -1,8 +1,10 @@
 use crate::Window;
+use crate::service;
 use crate::words::t;
 use adw::prelude::*;
 use gtk::glib;
 use hubclip_core::local::{Language, Preferences, Request};
+use std::cell::Cell;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
@@ -91,6 +93,7 @@ pub fn show(window: &Rc<Window>) {
     let page = adw::PreferencesPage::new();
     page.add(&look);
     page.add(&clips);
+    page.add(&login(window));
     if window.update_words().is_some() {
         let updates = adw::PreferencesGroup::builder()
             .title(t("Updates", "更新"))
@@ -138,10 +141,67 @@ pub fn show(window: &Rc<Window>) {
         };
         if wanted != me.preferences() {
             let me = me.clone();
-            glib::spawn_future_local(async move { me.request(Request::Prefer(wanted)).await });
+            // The window may close with the settings; this still has to arrive.
+            let hold = me.window.application().map(|a| a.hold());
+            glib::spawn_future_local(async move {
+                me.request(Request::Prefer(wanted)).await;
+                drop(hold);
+            });
         }
     });
     dialog.present(Some(&window.window));
+}
+
+/// Shown once systemd has said how things are. Works at once, not on closing.
+fn login(window: &Rc<Window>) -> adw::PreferencesGroup {
+    let row = adw::SwitchRow::builder()
+        .title(t("Open at Login", "登录时打开"))
+        .subtitle(t(
+            "When off, HubClip runs once you open it.",
+            "关掉后，打开 HubClip 时它才运行。",
+        ))
+        .build();
+    let group = adw::PreferencesGroup::builder()
+        .title(t("System", "系统"))
+        .visible(false)
+        .build();
+    group.add(&row);
+    let me = window.clone();
+    let shown = group.clone();
+    glib::spawn_future_local(async move {
+        let Some(now) = service::opens_at_login().await else {
+            return;
+        };
+        row.set_active(now);
+        shown.set_visible(true);
+        // What systemd was last told, and whether it is being told.
+        let done = Rc::new(Cell::new(now));
+        let busy = Rc::new(Cell::new(false));
+        row.connect_active_notify(move |row| {
+            if busy.replace(true) {
+                return;
+            }
+            let (row, me) = (row.clone(), me.clone());
+            let (done, busy) = (done.clone(), busy.clone());
+            let hold = me.window.application().map(|a| a.hold());
+            glib::spawn_future_local(async move {
+                // Someone may switch again while systemd is at work.
+                while row.is_active() != done.get() {
+                    let wanted = row.is_active();
+                    if let Err(e) = service::open_at_login(wanted).await {
+                        eprintln!("login: {e}");
+                        me.toast(t("That did not work.", "没有改成。"));
+                        row.set_active(done.get());
+                        break;
+                    }
+                    done.set(wanted);
+                }
+                busy.set(false);
+                drop(hold);
+            });
+        });
+    });
+    group
 }
 
 /// A number to drag or type; both change the one value returned.

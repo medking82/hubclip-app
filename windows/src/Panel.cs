@@ -256,6 +256,14 @@ namespace HubClip
             Native.HideFromSwitcher(new WindowInteropHelper(this).Handle);
         }
 
+        /// Alt+F4 only puts it away: a closed window could not be shown again.
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            e.Cancel = true;
+            StopPreview();
+            Hide(true);
+        }
+
         /// `corner` puts it by the taskbar's icons, for a click on ours.
         public void Toggle(bool corner)
         {

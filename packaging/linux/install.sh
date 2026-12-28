@@ -1,6 +1,7 @@
 #!/bin/sh
-# Puts HubClip's files in place for this user and starts it at login. Runs
-# from the folder packaging/linux/folder.sh makes, also inside the AppImage.
+# Puts HubClip's files in place for this user and starts it at login, unless
+# the user turned that off. Runs from the folder packaging/linux/folder.sh
+# makes, also inside the AppImage.
 set -eu
 from=$(dirname "$(readlink -f "$0")")
 bin="$HOME/.local/bin"
@@ -36,8 +37,10 @@ gtk-update-icon-cache -qt "$share/icons/hicolor" 2>/dev/null || true
 sed "s|@HOME@|$HOME|g" "$from/com.medking82.HubClip.desktop" >"$share/applications/com.medking82.HubClip.desktop"
 # Only once: whoever removes the shortcut does not want it back.
 [ -z "$first" ] || "$from/shortcut.sh" add
+# Asked before the new file, which must not turn it on again.
+login=$(systemctl --user is-enabled hubclip.service 2>/dev/null) || true
 cp "$from/hubclip.service" "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
-systemctl --user -q reenable hubclip.service
+[ "$login" = disabled ] || systemctl --user -q reenable hubclip.service
 # An update runs inside the service, which this stops.
 systemctl --user --no-block restart hubclip.service

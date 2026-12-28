@@ -57,6 +57,10 @@ Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it
 - **Mac.** A second copy asks the first to open its panel and quits. A new version also ends a running 0.2.0 or older, which takes no lock.
 - **Ubuntu.** A second `hubclip run` stops with a message. GTK keeps the window to one: starting it again brings it to the front, or closes it if it is already in use, which is how Ctrl+Alt+V works. `hubclip-window --open`, `--settings` and `--quit` are what the menu of the icon in the top bar asks for; `crates/cli/src/tray.rs` puts it there from the service, so it stays when the window closes. Quit ends the service too, and opening the window starts it again. The installer ends a window left over from the old version.
 
+## Starting at login on the Mac
+
+`LoginItem.swift` has one switch for two ways of starting, and only one is ever on. A copy installed by `packaging/install.sh` has the LaunchAgent `com.medking82.hubclip`; the switch edits `RunAtLoad` and `KeepAlive` in its file. launchd reads the file at the next login, so the running copy goes on and is still restarted after a crash. Without that file, HubClip is a login item of macOS. Running `packaging/install.sh` again turns starting at login back on.
+
 ## Size on screen
 
 One rule for every system. It counts logical pixels (points on the Mac, effective pixels on Windows), after the system's scaling, and only the part of the screen that menu bars, docks and taskbars leave free. `W` and `H` are that part's width and height.

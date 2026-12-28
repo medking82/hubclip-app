@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if Snapshot.runIfAsked(hub: hub) { return }
         #endif
         guard OnlyCopy.claim() else { exit(0) } // The login service leaves it at that.
+        LoginItem.settle()
         clips.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showSettings() {
         measure()
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates, room: room) { [weak self] in
+            let window = SettingsWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates, room: room) { [weak self] in
                 if let self, let settings { panel?.preview(beside: settings) }
             }))
             window.title = String(localized: "HubClip Settings")
@@ -106,5 +107,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate()
         settings?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Without a menu bar of its own, HubClip has no Close command to give ⌘W to.
+private final class SettingsWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        guard event.isCommandW else { return false }
+        performClose(nil)
+        return true
+    }
+}
+
+extension NSEvent {
+    var isCommandW: Bool {
+        modifierFlags.intersection([.command, .shift, .option, .control]) == .command && charactersIgnoringModifiers == "w"
     }
 }

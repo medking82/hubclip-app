@@ -1,4 +1,5 @@
-//! Reaches the service, and starts it again after someone quit HubClip.
+//! Reaches the service, starts it again after someone quit HubClip, and says
+//! whether it starts at login.
 use crate::ask;
 use anyhow::Result;
 use gtk::{gio, glib};
@@ -22,9 +23,33 @@ pub async fn state() -> Result<State> {
 
 /// Does nothing if it runs. Fails in a copy that was never installed.
 async fn start() -> Result<(), glib::Error> {
-    let command = ["systemctl", "--user", "start", "hubclip.service"].map(OsStr::new);
-    let flags = gio::SubprocessFlags::STDERR_SILENCE;
-    gio::Subprocess::newv(&command, flags)?
+    systemctl("start", gio::SubprocessFlags::STDERR_SILENCE)?
         .wait_check_future()
         .await
+}
+
+/// systemd keeps this itself, so there is no setting that could disagree.
+/// None in a copy that was never installed.
+pub async fn opens_at_login() -> Option<bool> {
+    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+    let asked = systemctl("is-enabled", flags).ok()?;
+    let (answer, _) = asked.communicate_utf8_future(None).await.ok()?;
+    match answer?.trim() {
+        "enabled" => Some(true),
+        "disabled" => Some(false),
+        _ => None,
+    }
+}
+
+/// Counts from the next login; a service that runs now goes on.
+pub async fn open_at_login(on: bool) -> Result<(), glib::Error> {
+    let verb = if on { "enable" } else { "disable" };
+    systemctl(verb, gio::SubprocessFlags::STDERR_SILENCE)?
+        .wait_check_future()
+        .await
+}
+
+fn systemctl(verb: &str, flags: gio::SubprocessFlags) -> Result<gio::Subprocess, glib::Error> {
+    let command = ["systemctl", "--user", verb, "hubclip.service"].map(OsStr::new);
+    gio::Subprocess::newv(&command, flags)
 }

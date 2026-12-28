@@ -22,7 +22,7 @@
 
 The last 5 to 200 copies are kept; choose how many in the settings. Pinned ones always stay.
 
-To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself. On Windows you choose when you install it, and can change it in the settings.
+To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself; to stop that, turn off Open at Login in its settings. On Windows you choose when you install it, and can change it in the settings.
 
 ![HubClip on a Mac, in light and dark](images/mac-en.png)
 
