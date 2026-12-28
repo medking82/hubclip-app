@@ -18,12 +18,14 @@ final class HubModel {
     /// Set when the app cannot run at all, such as a faulty settings file.
     private(set) var problem: String?
     private(set) var busy = false
+    /// False if no TV is set up.
+    private(set) var follows = true
 
     struct Failure: Error { let reason: String }
 
     init() {
         do {
-            try start(listener: Relay { [weak self] in self?.apply($0) })
+            follows = try start(listener: Relay { [weak self] in self?.apply($0) })
         } catch {
             problem = describe(error)
         }

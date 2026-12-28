@@ -7,22 +7,25 @@ use hubclip_core::config::{self, Config};
 use hubclip_core::detector::Side;
 use hubclip_core::local::{self, Preferences, Request, State};
 use hubclip_core::sync::{self, Notice, Notify, Shared};
+use hubclip_core::update::{self, Updater};
 use hubclip_core::{Event, screen};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 const RESTART: Duration = Duration::from_secs(5);
+const QUIET: Duration = Duration::from_secs(60);
 
 /// What the hub and the TV last reported.
 #[derive(Default)]
-pub struct Status(Mutex<(Option<Side>, Option<bool>)>);
+pub struct Status(Mutex<(Option<Side>, Option<bool>)>, Mutex<Option<Instant>>);
 
 impl Status {
     pub fn note(&self, event: &Event) {
+        *self.1.lock().unwrap() = Some(Instant::now());
         let mut s = self.0.lock().unwrap();
         match event {
             Event::Side(side) => s.0 = Some(*side),
@@ -42,6 +45,30 @@ struct Share {
     linked: Mutex<Option<bool>>,
     preferences: Mutex<Preferences>,
     skips_private: Arc<AtomicBool>,
+    updater: Arc<Updater>,
+    update: Mutex<update::Status>,
+    /// When a window last asked for something.
+    asked: Mutex<Option<Instant>>,
+}
+
+/// The service as its updater sees it.
+struct Updating<'a>(&'a Share, &'a Status);
+
+impl update::Host for Updating<'_> {
+    fn automatic(&self) -> bool {
+        self.0.preferences.lock().unwrap().updates
+    }
+
+    /// No window open, and the hub left alone for a while.
+    fn quiet(&self) -> bool {
+        let long_ago =
+            |at: &Mutex<Option<Instant>>| at.lock().unwrap().is_none_or(|t| t.elapsed() > QUIET);
+        long_ago(&self.0.asked) && long_ago(&self.1.1)
+    }
+
+    fn changed(&self, status: &update::Status) {
+        *self.0.update.lock().unwrap() = status.clone();
+    }
 }
 
 /// Runs for good, starting again after a failure.
@@ -60,6 +87,9 @@ pub fn run(config: &Config, status: &Status) {
         }
     }
     thread::scope(|s| {
+        if update::supported() {
+            s.spawn(|| share.updater.run(&Updating(&share, status)));
+        }
         s.spawn(|| {
             loop {
                 let answer = |request| share.answer(request, config, status);
@@ -101,6 +131,9 @@ impl Share {
             linked: Mutex::new(None),
             skips_private: Arc::new(AtomicBool::new(preferences.skips_private)),
             preferences: Mutex::new(preferences),
+            updater: Arc::default(),
+            update: Mutex::new(update::Status::Unknown),
+            asked: Mutex::new(None),
         })
     }
 
@@ -129,6 +162,7 @@ impl Share {
     }
 
     fn answer(&self, request: Request, config: &Config, status: &Status) -> Result<State> {
+        *self.asked.lock().unwrap() = Some(Instant::now());
         match request {
             Request::State => {}
             Request::Copy(id) => {
@@ -148,7 +182,9 @@ impl Share {
                 self.skips_private.store(p.skips_private, Ordering::Relaxed);
                 *self.preferences.lock().unwrap() = p;
             }
+            Request::Update => self.updater.ask(),
             Request::ShowOnTv => {
+                ensure!(config.tv.enabled, "no TV is set up");
                 let done = screen::connect(&config.tv.host)?.show(config.tv.hdmi)?;
                 ensure!(done != screen::Switched::TvOff, "the TV is off");
             }
@@ -160,8 +196,11 @@ impl Share {
             name: self.name.clone(),
             side,
             tv_reachable,
+            follows: config.tv.enabled,
             linked: *self.linked.lock().unwrap(),
             preferences: self.preferences.lock().unwrap().clone(),
+            version: update::VERSION.into(),
+            update: update::supported().then(|| self.update.lock().unwrap().clone()),
         })
     }
 

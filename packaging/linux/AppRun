@@ -1,0 +1,23 @@
+#!/bin/sh
+# Opening the AppImage installs HubClip for this user, unless it is there or a
+# newer version is, and shows its window. A copy built from source is replaced.
+set -eu
+from=$(dirname "$(readlink -f "$0")")/hubclip
+case "${1-}" in
+"")
+	installed=$("$HOME/.local/bin/hubclip" --version 2>/dev/null) || installed=0
+	mine=$("$from/hubclip" --version)
+	newest=$(printf '%s\n' "$installed" "$mine" | sort -V | tail -1)
+	if [ "$mine" = "$newest" ] && ! cmp -s "$from/hubclip" "$HOME/.local/bin/hubclip"; then
+		"$from/install.sh"
+		# The window needs the service.
+		for _ in 1 2 3 4 5 6 7 8 9 10; do
+			[ "$(systemctl --user is-active hubclip.service)" = active ] && [ -S "$XDG_RUNTIME_DIR/hubclip.sock" ] && break
+			sleep 0.3
+		done
+	fi
+	exec "$HOME/.local/bin/hubclip-window"
+	;;
+install | uninstall) exec "$from/$1.sh" ;;
+*) exec "$from/hubclip" "$@" ;;
+esac

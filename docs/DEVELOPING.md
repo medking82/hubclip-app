@@ -15,6 +15,16 @@ Each computer switches the TV only to its own input. If the computer you switch 
 - `macos/build.sh` builds the Mac app on a Mac with Xcode and Rust. `swift build -c debug` adds `HubClip --snapshot folder`, which draws the interface with sample content.
 - `linux/build.sh` builds the window, in a container if the GTK headers are missing.
 
+## Updates and packages
+
+`crates/core/src/update.rs` looks for `update.json` in the newest release. Its first line is an Ed25519 signature of the rest, which gives each system's file, size and SHA-256. An older or equal version is never installed. The public key is `crates/core/update-key.pub`.
+
+- **Ubuntu.** `packaging/linux/appimage.sh` compiles on Ubuntu 24.04 in Docker. The AppImage is an installer: it puts the same files in place as `packaging/install.sh`, using the system's GTK. An update runs its `install`, and the programs it replaced stay beside the new ones as `*.previous`.
+- **Mac.** `macos/dmg.sh` runs on a Mac, in Terminal. The app replaces itself and is started again. macOS ties permissions to the bundle identifier and the signing certificate, so every release must be signed with the same one.
+- **Windows.** The core already looks for `windows-x86_64`; `install` in `update.rs` still has to be written.
+
+Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it. To try updating without publishing, also set `HUBCLIP_UPDATE_SOURCE` to a local web server and `HUBCLIP_UPDATE_KEY` to a test key when building.
+
 ## Icon
 
 The icon is one drawing fitted to each system: `macos/icon.svg`, `icons/linux.svg` and `icons/windows.svg`, with `icons/small.svg` for 16 to 32 pixels and `icons/symbolic.svg` in one colour. `icons/draw.py` makes `windows.ico` from them.

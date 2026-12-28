@@ -47,6 +47,8 @@ final class PanelController {
         window.contentView = view
     }
 
+    var isOpen: Bool { state.shown }
+
     func toggle(below icon: NSRect?) {
         state.shown ? close(animated: true) : open(below: icon)
     }
