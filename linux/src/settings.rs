@@ -33,17 +33,17 @@ pub fn show(window: &Rc<Window>) {
                 .unwrap_or(0) as u32,
         )
         .build();
-    let clear = t(
-        "Little shows through without a blur extension.",
-        "没有模糊扩展时，建议调低。",
+    let solid = t(
+        "100 is solid, 0 is clear. Without a blur extension, higher is easier to read.",
+        "100 完全不透明，0 完全透明。没有模糊扩展时，建议调高。",
     );
-    let transparency = number(
-        t("Transparency (%)", "透明度（%）"),
-        clear,
+    let opacity = number(
+        t("Opacity (%)", "不透明度（%）"),
+        solid,
         0.0,
         100.0,
         5.0,
-        (now.transparency * 100.0).round(),
+        ((1.0 - now.transparency) * 100.0).round(),
     );
     let limit = number(
         t("Keep", "保留条数"),
@@ -91,7 +91,7 @@ pub fn show(window: &Rc<Window>) {
     let look = adw::PreferencesGroup::builder()
         .title(t("Appearance", "外观"))
         .build();
-    look.add(&transparency);
+    look.add(&opacity);
     look.add(&language);
     let clips = adw::PreferencesGroup::builder()
         .title(t("Clipboard", "剪贴板"))
@@ -117,7 +117,7 @@ pub fn show(window: &Rc<Window>) {
     dialog.add(&page);
 
     let me = window.clone();
-    transparency.connect_value_notify(move |row| me.set_tint(row.value() / 100.0));
+    opacity.connect_value_notify(move |row| me.set_tint(1.0 - row.value() / 100.0));
     let me = window.clone();
     forget.connect_clicked(move |_| {
         me.send(Request::Clear);
@@ -142,7 +142,7 @@ pub fn show(window: &Rc<Window>) {
     dialog.connect_closed(move |_| {
         let wanted = Preferences {
             limit: limit.value() as usize,
-            transparency: transparency.value() / 100.0,
+            transparency: (100.0 - opacity.value()) / 100.0,
             skips_private: private.is_active(),
             updates: automatic.is_active(),
             language: LANGUAGES[language.selected() as usize % LANGUAGES.len()],

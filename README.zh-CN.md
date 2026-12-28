@@ -10,12 +10,15 @@
 
 <a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-arm64.dmg"><img src="docs/images/download-mac-zh.png" height="48" alt="下载 Mac 版"></a>
 <a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-x86_64.AppImage"><img src="docs/images/download-ubuntu-zh.png" height="48" alt="下载 Ubuntu 版"></a>
+<a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-x64-Setup.exe"><img src="docs/images/download-windows-zh.png" height="48" alt="下载 Windows 测试版"></a>
 
-免费，不用注册，以后会自动更新。Windows 版还在开发，目前不能下载。
+免费，不用注册，以后会自动更新。
+
+**Windows 版是测试版。** 剪贴板历史只在一台 Windows 11 笔记本上试过。接 Hub 切换电视、和其他电脑共用剪贴板、随 Windows 启动，都还没有在真实设备上试过。
 
 **目前支持：**
 
-- **电脑：** Apple 芯片的 Mac（macOS 14 及以上），或 Ubuntu 24.04 及以上
+- **电脑：** Apple 芯片的 Mac（macOS 14 及以上）、Ubuntu 24.04 及以上，或 64 位 Windows 11（测试版）
 - **Hub：** 只在 UGREEN CM691 上试过
 - **电视：** 使用 webOS 系统的 LG 电视
 
@@ -38,9 +41,16 @@
 
 打不开的话，看[使用说明](docs/GUIDE.zh-CN.md#ubuntu-打不开下载的文件)。
 
+### Windows（测试版）
+
+1. 打开下载的文件。安装程序还没有签名，Windows 可能会提示“Windows 已保护你的电脑”。点“更多信息”，再点“仍要运行”。
+2. 点“安装”。
+
+如果浏览器或 Windows 还是拦着，看[使用说明](docs/GUIDE.zh-CN.md#windows-拦下安装程序)。
+
 ## 开始用
 
-装好就能用：照常复制，再按 **Control+Command+V**（Mac）或 **Ctrl+Alt+V**（Ubuntu），就能找回之前复制过的文字和图片。
+装好就能用：照常复制，再按 **Control+Command+V**（Mac）或 **Ctrl+Alt+V**（Ubuntu 和 Windows），就能找回之前复制过的文字和图片。
 
 另外两项要先设置一次。目前还得改一个文本文件、输入几条命令，照着做就行：
 

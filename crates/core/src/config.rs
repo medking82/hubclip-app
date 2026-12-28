@@ -1,15 +1,18 @@
 //! Settings in `~/.config/hubclip/config.toml` and the TV pairing beside them.
+//! On Windows the folder is `%APPDATA%\HubClip`, which other accounts cannot
+//! read; elsewhere files are made readable by their owner only.
 use crate::hub::Model;
 use crate::local::Preferences;
 use crate::tv::Pairing;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
@@ -39,8 +42,9 @@ impl Default for ClipboardConfig {
     }
 }
 
-/// Each module has its own section with its own switch.
-#[derive(Deserialize)]
+/// Each module has its own section with its own switch. Without this one there
+/// is no TV.
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TvConfig {
     #[serde(default = "yes")]
@@ -65,8 +69,13 @@ fn yes() -> bool {
     true
 }
 
-pub(crate) fn dir() -> Result<PathBuf> {
-    Ok(PathBuf::from(env::var_os("HOME").context("HOME is not set")?).join(".config/hubclip"))
+pub fn dir() -> Result<PathBuf> {
+    #[cfg(windows)]
+    let (base, folder) = ("APPDATA", "HubClip");
+    #[cfg(unix)]
+    let (base, folder) = ("HOME", ".config/hubclip");
+    let base = env::var_os(base).with_context(|| format!("{base} is not set"))?;
+    Ok(PathBuf::from(base).join(folder))
 }
 
 pub fn load() -> Result<Config> {
@@ -105,10 +114,10 @@ pub fn load_pairing() -> Result<Option<Pairing>> {
 
 /// Creates a folder only this user can open.
 pub(crate) fn private_dir(dir: &Path) -> Result<()> {
-    Ok(fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?)
+    let mut new = fs::DirBuilder::new();
+    #[cfg(unix)]
+    new.mode(0o700);
+    Ok(new.recursive(true).create(dir)?)
 }
 
 pub fn save_pairing(p: &Pairing) -> Result<()> {
@@ -122,12 +131,12 @@ pub fn save_pairing(p: &Pairing) -> Result<()> {
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let new = path.with_extension("new");
     let _ = fs::remove_file(&new);
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&new)?;
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut f = options.write(true).create_new(true).open(&new)?;
     f.write_all(bytes)?;
+    drop(f); // Windows does not rename an open file.
     Ok(fs::rename(new, path)?)
 }
 

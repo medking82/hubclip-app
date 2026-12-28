@@ -331,9 +331,14 @@ fn install(file: &Path) -> Result<()> {
     std::process::exit(0)
 }
 
+/// Setup asks this program to quit, replaces it and starts the new one.
 #[cfg(windows)]
-fn install(_: &Path) -> Result<()> {
-    bail!("not possible on Windows yet")
+fn install(file: &Path) -> Result<()> {
+    std::process::Command::new(file)
+        .arg("/quiet")
+        .spawn()
+        .context("starting Setup")?;
+    Ok(())
 }
 
 #[cfg(unix)]

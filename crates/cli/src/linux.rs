@@ -3,6 +3,7 @@
 //! GNOME lets a background program watch the clipboard only through X11, which
 //! it keeps in step with Wayland apps.
 use anyhow::{Context, Result, ensure};
+use hubclip_core::service::{Board, Copied};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -24,21 +25,17 @@ const LIMIT: usize = hubclip_core::clipboard::MAX_IMAGE;
 /// Larger content goes in steps of this size (the INCR part of ICCCM).
 const STEP: usize = 200_000;
 
-pub enum Copied {
-    Text(String),
-    Png(Vec<u8>),
-}
-
 /// Puts things on the clipboard from another thread.
 pub struct Setter {
     queue: Sender<Copied>,
     wake: UnixStream,
 }
 
-impl Setter {
-    pub fn set(&self, content: Copied) {
-        let _ = self.queue.send(content);
+impl Board for Setter {
+    fn set(&self, content: Copied) -> Result<()> {
+        self.queue.send(content).ok().context("the desktop ended")?;
         let _ = (&self.wake).write(&[0]);
+        Ok(())
     }
 }
 
@@ -421,11 +418,11 @@ mod tests {
         thread::spawn(move || b.run(&|c| tx.send(("b", c)).unwrap()));
         let next = || rx.recv_timeout(Duration::from_secs(3)).unwrap();
 
-        set_a.set(Copied::Text("会议 3 点".into()));
+        set_a.set(Copied::Text("会议 3 点".into())).unwrap();
         assert!(matches!(next(), ("b", Copied::Text(t)) if t == "会议 3 点"));
         // Large enough to go in steps, and an exact number of them.
         let png: Vec<u8> = (0..STEP * 5).map(|i| (i % 251) as u8).collect();
-        set_b.set(Copied::Png(png.clone()));
+        set_b.set(Copied::Png(png.clone())).unwrap();
         assert!(matches!(next(), ("a", Copied::Png(p)) if p == png));
         // Neither records what it put there itself.
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());

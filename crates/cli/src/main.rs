@@ -1,5 +1,5 @@
-use anyhow::{Result, bail};
-use hubclip_core::{Event, config, follow, hub, screen, sync, update};
+use anyhow::{Result, bail, ensure};
+use hubclip_core::{Event, config, follow, hub, once, screen, sync, update};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -23,7 +23,10 @@ fn main() -> Result<()> {
         _ => bail!(USAGE),
     };
     match command.as_str() {
-        "run" => run(c),
+        "run" => {
+            ensure!(once::claim()?, "HubClip is already running");
+            run(c)
+        }
         "pair" => {
             println!("If the TV asks, choose Allow.");
             follow::pair(&c.tv.host)?;
@@ -45,7 +48,7 @@ fn main() -> Result<()> {
 /// Each module has its own thread and restarts by itself.
 fn run(c: config::Config) {
     #[cfg(target_os = "linux")]
-    let status = share::Status::default();
+    let status = hubclip_core::service::Status::default();
     let report = |event: Event| {
         eprintln!("{event}");
         #[cfg(target_os = "linux")]

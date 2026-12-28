@@ -12,6 +12,7 @@ final class PanelController {
     private let window: Window
     private let state = PanelState()
     private var outside: Any?
+    private var preview: Task<Void, Never>?
 
     private final class Window: NSPanel {
         var press: (PanelState.Key) -> Void = { _ in }
@@ -50,10 +51,29 @@ final class PanelController {
     var isOpen: Bool { state.shown }
 
     func toggle(below icon: NSRect?) {
+        preview?.cancel()
         state.shown ? close(animated: true) : open(below: icon)
     }
 
-    private func open(below icon: NSRect?) {
+    func show(below icon: NSRect?) {
+        preview?.cancel()
+        state.shown ? window.makeKeyAndOrderFront(nil) : open(below: icon)
+    }
+
+    /// Shows the panel for a moment while its look is being changed. The
+    /// keyboard stays with the settings.
+    func preview(below icon: NSRect?) {
+        if !state.shown { open(below: icon, takesKeyboard: false) } else if window.isKeyWindow { return }
+        preview?.cancel()
+        preview = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            // Whoever clicked into it is using it.
+            guard !Task.isCancelled, let self, !window.isKeyWindow else { return }
+            close(animated: true)
+        }
+    }
+
+    private func open(below icon: NSRect?, takesKeyboard: Bool = true) {
         window.layoutIfNeeded()
         let size = window.contentView?.fittingSize ?? .zero
         let screen = NSScreen.screens.first { $0.frame.contains(icon?.origin ?? NSEvent.mouseLocation) } ?? NSScreen.main
@@ -63,7 +83,7 @@ final class PanelController {
         let x = min(max(middle - size.width / 2, area.minX - Self.margin + 8), area.maxX - size.width + Self.margin - 8)
         window.setFrame(NSRect(x: x, y: area.maxY - size.height + Self.margin - 6, width: size.width, height: size.height), display: true)
         state.reset()
-        window.makeKeyAndOrderFront(nil)
+        if takesKeyboard { window.makeKeyAndOrderFront(nil) } else { window.orderFrontRegardless() }
         state.shown = true
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(animated: true) }

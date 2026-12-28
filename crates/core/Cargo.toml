@@ -10,7 +10,6 @@ license.workspace = true
 anyhow.workspace = true
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
 futures-lite = "2.7.0"
-libc = "0.2.192"
 nusb = "0.2.11"
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -20,3 +19,9 @@ snow = "0.10.3"
 toml = "1.2.3"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_System_WindowsProgramming"] }

@@ -78,6 +78,7 @@ pub fn current_side(model: &Model) -> Result<Side> {
     Ok(side_of(list(model)?.into_values()))
 }
 
+#[cfg(unix)]
 fn clock(id: libc::clockid_t) -> Duration {
     let mut t = libc::timespec {
         tv_sec: 0,
@@ -89,12 +90,29 @@ fn clock(id: libc::clockid_t) -> Duration {
 }
 
 /// Time awake, and time including sleep. Their difference grows only in sleep.
+#[cfg(unix)]
 fn clocks() -> (Duration, Duration) {
     #[cfg(target_os = "linux")]
     let ids = (libc::CLOCK_MONOTONIC, libc::CLOCK_BOOTTIME);
     #[cfg(target_os = "macos")]
     let ids = (libc::CLOCK_UPTIME_RAW, libc::CLOCK_MONOTONIC_RAW);
     (clock(ids.0), clock(ids.1))
+}
+
+#[cfg(windows)]
+fn clocks() -> (Duration, Duration) {
+    use windows_sys::Win32::System::WindowsProgramming::{
+        QueryInterruptTimePrecise, QueryUnbiasedInterruptTimePrecise,
+    };
+    let (mut awake, mut all) = (0, 0);
+    // SAFETY: both only fill in the number they are given.
+    unsafe {
+        QueryUnbiasedInterruptTimePrecise(&mut awake);
+        QueryInterruptTimePrecise(&mut all);
+    }
+    // They count in steps of 100 ns.
+    let time = |n: u64| Duration::from_micros(n / 10);
+    (time(awake), time(all))
 }
 
 /// Runs until the USB watch fails, calling `pressed` for each button press
@@ -122,8 +140,12 @@ pub fn watch(
     report(Event::Side(detector.side()));
 
     let mut first_sign = now;
+    let mut look_until = Duration::ZERO;
     loop {
-        let ((now, total), event) = match rx.recv_timeout(Duration::from_secs(2)) {
+        // Windows announces no hubs, so after any change look for one often.
+        let looking = cfg!(windows) && clocks().0 < look_until;
+        let wait = Duration::from_millis(if looking { 30 } else { 2000 });
+        let ((now, total), event) = match rx.recv_timeout(wait) {
             Ok((at, e)) => (at, Some(e)),
             Err(RecvTimeoutError::Timeout) => (clocks(), None),
             Err(RecvTimeoutError::Disconnected) => bail!("the USB watch ended"),
@@ -134,7 +156,11 @@ pub fn watch(
             detector.woke(now);
         }
         slept = slept.max(asleep);
+        if event.is_some() {
+            look_until = now + Duration::from_secs(3);
+        }
         match event {
+            _ if cfg!(windows) => parts = list(model)?,
             Some(HotplugEvent::Connected(d)) => {
                 if let Some(p) = model.part(&d) {
                     parts.insert(d.id(), p);

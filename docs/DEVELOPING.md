@@ -1,6 +1,6 @@
 # Developing HubClip
 
-The Rust core (`crates/core`) is shared by every system. `crates/cli` is the command line and the Linux service, `crates/ffi` joins the core to the SwiftUI app in `macos/`, and `linux/` is the GTK 4 window, a separate program so the service runs on without it.
+The Rust core (`crates/core`) is shared by every system. `crates/cli` is the command line and the Linux service, `crates/ffi` joins the core to the SwiftUI app in `macos/`, `linux/` is the GTK 4 window, a separate program so the service runs on without it, and `crates/windows` with `windows/` is the Windows app, WPF on the .NET Framework that Windows contains. What the Linux and Windows clipboards share is `crates/core/src/service.rs`.
 
 ## What counts as a button press
 
@@ -18,7 +18,7 @@ cd hubclip-app
 packaging/install.sh
 ```
 
-`packaging/uninstall.sh` removes it again. A copy you built does not update itself.
+`packaging/uninstall.sh` removes it again. A copy you built does not update itself. On Windows, install Rust and the Visual Studio Build Tools and run `windows\build.ps1`; the setup program is then in `windows\build`.
 
 ## Other hubs
 
@@ -38,6 +38,7 @@ link_product = 0x0627            # the data-link device
 - The Linux clipboard, away from your desktop: `xvfb-run -a cargo test -p hubclip -- --ignored`.
 - `macos/build.sh` builds the Mac app on a Mac with Xcode and Rust. `swift build -c debug` adds `HubClip --snapshot folder`, which draws the interface with sample content.
 - `linux/build.sh` builds the window, in a container if the GTK headers are missing.
+- `windows/build.ps1` builds the Windows app and its setup, with Rust and the Visual Studio Build Tools. `HubClip.exe --snapshot folder` draws the interface with sample content.
 
 ## Updates and packages
 
@@ -45,9 +46,16 @@ link_product = 0x0627            # the data-link device
 
 - **Ubuntu.** `packaging/linux/appimage.sh` compiles on Ubuntu 24.04 in Docker. The AppImage is an installer: it puts the same files in place as `packaging/install.sh`, using the system's GTK. An update runs its `install`, and the programs it replaced stay beside the new ones as `*.previous`.
 - **Mac.** `macos/dmg.sh` runs on a Mac, in Terminal. The app replaces itself and is started again. macOS ties permissions to the bundle identifier and the signing certificate, so every release must be signed with the same one.
-- **Windows.** The core already looks for `windows-x86_64`; `install` in `update.rs` still has to be written.
+- **Windows.** `windows/build.ps1 -Release` puts `HubClip-x64-Setup.exe` in `dist`. An update runs it with `/quiet`: it asks the app to quit, replaces it, and starts it again. If that fails the old version goes on.
 
 Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it. To try updating without publishing, also set `HUBCLIP_UPDATE_SOURCE` to a local web server and `HUBCLIP_UPDATE_KEY` to a test key when building.
+
+## One copy at a time
+
+`crates/core/src/once.rs` locks `~/.config/hubclip/running.lock` while HubClip runs. The system releases it when the program ends, so neither a crash nor the restart after an update is held up.
+
+- **Mac.** A second copy asks the first to open its panel and quits. A new version also ends a running 0.2.0 or older, which takes no lock.
+- **Ubuntu.** A second `hubclip run` stops with a message. GTK keeps the window to one: starting it again brings it to the front, or closes it if it is already in use, which is how Ctrl+Alt+V works. The installer ends a window left over from the old version.
 
 ## Icon
 
