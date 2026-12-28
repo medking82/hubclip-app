@@ -29,3 +29,4 @@ window.hubclip {
 .hubclip .side undershoot.top {
   background: linear-gradient(to bottom, alpha(black, 0.2), transparent);
 }
+.hubclip .forget { border-radius: 14px; margin: 4px; }

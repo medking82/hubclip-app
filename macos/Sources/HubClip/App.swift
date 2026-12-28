@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hub = HubModel()
     private let clips = ClipModel()
+    private let updates = UpdateModel()
     private var item: NSStatusItem?
     private var panel: PanelController?
     private var hotKey: HotKey?
@@ -34,6 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.item = item
         drawIcon()
         panel = PanelController(hub: hub, clips: clips) { [weak self] in self?.showSettings() }
+        // The first thing to know when pasting does not work.
+        FileHandle.standardError.write(Data("version \(updates.version), may paste: \(Paste.allowed)\n".utf8))
+        updates.start { [weak self] in
+            self.map { $0.panel?.isOpen != true && $0.settings?.isVisible != true } ?? true
+        }
         hotKey = HotKey { [weak self] in self?.togglePanel() }
     }
 
@@ -64,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showSettings() {
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates)))
             window.title = String(localized: "HubClip Settings")
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

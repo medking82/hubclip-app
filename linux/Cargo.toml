@@ -1,7 +1,7 @@
 [package]
 name = "hubclip-window"
 description = "HubClip's clipboard window for GNOME"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 license = "GPL-3.0-only"
@@ -9,10 +9,10 @@ license = "GPL-3.0-only"
 [workspace]
 
 [dependencies]
-adw = { package = "libadwaita", version = "0.9.2", features = ["v1_6"] }
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
 anyhow = "1.0.105"
 ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "remote_desktop", "screencast"] }
-gtk = { package = "gtk4", version = "0.11.5", features = ["v4_16"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
 hubclip-core = { path = "../crates/core" }
 
 [profile.release]

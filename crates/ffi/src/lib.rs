@@ -1,6 +1,7 @@
 //! HubClip's core as Swift sees it.
 use hubclip_core::clipboard::{Content, Entry, History};
 use hubclip_core::sync::{self, Notice, Shared};
+use hubclip_core::update::{self, Updater};
 use hubclip_core::{Event, config, detector, follow, screen};
 use std::path::Path;
 use std::sync::{Arc, MutexGuard};
@@ -53,11 +54,13 @@ pub trait Listener: Send + Sync {
     fn updated(&self, update: Update);
 }
 
-/// Starts following the button. It runs until the app quits.
+/// Starts following the button. It runs until the app quits. False if no TV is
+/// set up.
 #[uniffi::export]
-pub fn start(listener: Arc<dyn Listener>) -> Result<(), HubClipError> {
+pub fn start(listener: Arc<dyn Listener>) -> Result<bool, HubClipError> {
     let c = config::load().map_err(failed)?;
-    if c.tv.enabled {
+    let follows = c.tv.enabled;
+    if follows {
         thread::spawn(move || {
             follow::run(&c, &|event: Event| {
                 eprintln!("{event}");
@@ -67,13 +70,16 @@ pub fn start(listener: Arc<dyn Listener>) -> Result<(), HubClipError> {
             })
         });
     }
-    Ok(())
+    Ok(follows)
 }
 
 /// Shows this computer on the TV now. Blocks until the TV answers.
 #[uniffi::export]
 pub fn show_on_tv() -> Result<(), HubClipError> {
     let c = config::load().map_err(failed)?;
+    if !c.tv.enabled {
+        return Err(failed("no TV is set up"));
+    }
     match screen::connect(&c.tv.host)
         .and_then(|mut tv| tv.show(c.tv.hdmi))
         .map_err(failed)?
@@ -88,6 +94,72 @@ pub fn show_on_tv() -> Result<(), HubClipError> {
 pub fn pair() -> Result<(), HubClipError> {
     let c = config::load().map_err(failed)?;
     follow::pair(&c.tv.host).map_err(failed)
+}
+
+#[derive(uniffi::Enum)]
+pub enum UpdateStatus {
+    Unknown,
+    Looking,
+    Newest,
+    Waiting { version: String },
+    Installing { version: String },
+    Failed { reason: String },
+}
+
+/// Called from a background thread.
+#[uniffi::export(with_foreign)]
+pub trait UpdateHost: Send + Sync {
+    fn automatic(&self) -> bool;
+    /// Whether a restart would go unnoticed now.
+    fn quiet(&self) -> bool;
+    fn changed(&self, status: UpdateStatus);
+}
+
+struct Host(Arc<dyn UpdateHost>);
+
+impl update::Host for Host {
+    fn automatic(&self) -> bool {
+        self.0.automatic()
+    }
+
+    fn quiet(&self) -> bool {
+        self.0.quiet()
+    }
+
+    fn changed(&self, status: &update::Status) {
+        self.0.changed(match status.clone() {
+            update::Status::Unknown => UpdateStatus::Unknown,
+            update::Status::Looking => UpdateStatus::Looking,
+            update::Status::Newest => UpdateStatus::Newest,
+            update::Status::Waiting(version) => UpdateStatus::Waiting { version },
+            update::Status::Installing(version) => UpdateStatus::Installing { version },
+            update::Status::Failed(reason) => UpdateStatus::Failed { reason },
+        });
+    }
+}
+
+/// Looks for new versions until the app quits, and installs them.
+#[derive(uniffi::Object)]
+pub struct Updates(Arc<Updater>);
+
+#[uniffi::export]
+impl Updates {
+    /// Looks now, and installs what it finds.
+    pub fn look(&self) {
+        self.0.ask();
+    }
+}
+
+/// None for a copy built from source, which does not update itself.
+#[uniffi::export]
+pub fn start_updates(host: Arc<dyn UpdateHost>) -> Option<Arc<Updates>> {
+    if !update::supported() {
+        return None;
+    }
+    let updater = Arc::<Updater>::default();
+    let running = updater.clone();
+    thread::spawn(move || running.run(&Host(host)));
+    Some(Arc::new(Updates(updater)))
 }
 
 #[derive(uniffi::Enum)]

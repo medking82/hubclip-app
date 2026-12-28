@@ -10,6 +10,7 @@ use gtk::{gdk, gio, glib};
 use hubclip_core::clipboard::{Content, Entry};
 use hubclip_core::detector::Side;
 use hubclip_core::local::{self, Language, Preferences, Request, State};
+use hubclip_core::update::Status;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -67,6 +68,7 @@ struct Window {
     me: Weak<Window>,
     window: adw::ApplicationWindow,
     toasts: adw::ToastOverlay,
+    tv: gtk::Button,
     search: gtk::SearchEntry,
     list: gtk::ListBox,
     detail: gtk::Stack,
@@ -231,6 +233,7 @@ impl Window {
             me: me.clone(),
             window,
             toasts,
+            tv: tv.clone(),
             search,
             list,
             detail,
@@ -391,6 +394,30 @@ impl Window {
         }
     }
 
+    /// The version and what the updater is doing, if there is one.
+    pub fn update_words(&self) -> Option<String> {
+        let state = self.state.borrow();
+        let state = state.as_ref()?;
+        let doing = match state.update.as_ref()? {
+            Status::Unknown => String::new(),
+            Status::Looking => t("looking for a new one", "正在检查").into(),
+            Status::Newest => t("the newest", "已是最新").into(),
+            Status::Waiting(v) => match words::chinese() {
+                true => format!("{v} 已下载，等你用完再安装"),
+                false => format!("{v} is ready and waits until you are done"),
+            },
+            Status::Installing(v) => match words::chinese() {
+                true => format!("正在安装 {v}"),
+                false => format!("installing {v}"),
+            },
+            Status::Failed(why) => why.clone(),
+        };
+        Some(match doing.is_empty() {
+            true => state.version.clone(),
+            false => format!("{}{}{doing}", state.version, t(", ", "，")),
+        })
+    }
+
     pub fn preferences(&self) -> Preferences {
         self.state
             .borrow()
@@ -400,8 +427,12 @@ impl Window {
     }
 
     fn update(&self, state: State) {
+        self.tv.set_visible(state.follows);
         self.status
             .set_text(match (state.side, state.tv_reachable) {
+                _ if !state.follows => {
+                    t("Clipboard only, no TV set up", "只用剪贴板，没有设置电视")
+                }
                 (_, Some(false)) => t("TV not reachable", "连不上电视"),
                 (Some(Side::Here), _) => t("Keyboard and mouse are here", "键鼠在这台"),
                 (Some(Side::Away), _) => t(

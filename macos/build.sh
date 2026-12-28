@@ -5,10 +5,12 @@
 set -eu
 cd "$(dirname "$0")"
 export MACOSX_DEPLOYMENT_TARGET=14.0 # Same as `platforms` in Package.swift.
-library=../target/release/libhubclip_ffi.a
+target=${CARGO_TARGET_DIR:-../target}
+library=$target/release/libhubclip_ffi.a
 module=hubclip_ffiFFI
 
 cargo build --release --locked -p hubclip-ffi --lib
+cargo build --release --locked -p hubclip
 # Generate from the exact library that gets linked.
 rm -rf Generated
 bindgen() {
@@ -43,5 +45,8 @@ if [ -z "$identity" ]; then
 	identity="HubClip Local Signing"
 	security find-certificate -c "$identity" >/dev/null 2>&1 || identity=-
 fi
+# The command line, for pairing and linking.
+cp "$target/release/hubclip" "$app/Contents/MacOS/hubclip-command"
+codesign --force --sign "$identity" --timestamp=none --identifier com.medking82.hubclip.command "$app/Contents/MacOS/hubclip-command"
 codesign --force --sign "$identity" --timestamp=none "$app"
 echo "macos/$app"

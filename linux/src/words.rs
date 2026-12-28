@@ -16,12 +16,12 @@ pub fn speak(language: Language) {
     CHINESE.store(chinese, Ordering::Relaxed);
 }
 
+pub fn chinese() -> bool {
+    CHINESE.load(Ordering::Relaxed)
+}
+
 pub fn t(english: &'static str, chinese_text: &'static str) -> &'static str {
-    if CHINESE.load(Ordering::Relaxed) {
-        chinese_text
-    } else {
-        english
-    }
+    if chinese() { chinese_text } else { english }
 }
 
 pub fn ago(seconds: u64) -> String {

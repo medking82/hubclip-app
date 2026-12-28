@@ -47,3 +47,13 @@
 "Not connected" = "未连接";
 "Copied. Press ⌘V to paste." = "已复制，按 ⌘V 粘贴。";
 "Allow HubClip under System & App Protection Override, for all apps. Until then it only copies and you press ⌘V." = "请在“系统与 App 保护覆盖”里允许 HubClip 控制所有 App。允许之前只会复制，你再按 ⌘V。";
+"Open at login" = "登录时打开";
+"Update automatically" = "自动更新";
+"Installs new versions while you are not using HubClip." = "在你没有使用 HubClip 时安装新版本。";
+"Check Now" = "立即检查";
+"Version" = "版本";
+"%@, looking for a new one" = "%@，正在检查";
+"%@, the newest" = "%@，已是最新";
+"%@ is ready and waits until you are done" = "%@ 已下载，等你用完再安装";
+"Installing %@" = "正在安装 %@";
+"Clipboard only, no TV set up" = "只用剪贴板，没有设置电视";

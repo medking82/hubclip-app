@@ -126,12 +126,14 @@ struct PanelView: View {
             }
             .buttonStyle(Springy())
             .disabled(count == 0 && hub.busy)
+            .opacity(count == 0 && !hub.follows ? 0 : 1)
         }
         .padding(.leading, 12).padding(.top, 10)
     }
 
     private var status: LocalizedStringKey {
         if let problem = clips.problem ?? hub.problem { return "\(problem)" }
+        if !hub.follows { return "Clipboard only, no TV set up" }
         if case .unreachable = hub.television { return "TV not reachable" }
         return switch hub.side {
         case .here: "Keyboard and mouse are here"

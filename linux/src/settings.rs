@@ -61,10 +61,32 @@ pub fn show(window: &Rc<Window>) {
         ))
         .active(now.skips_private)
         .build();
-    let forget = adw::ButtonRow::builder()
-        .title(t("Clear All but Pinned", "清空（保留固定的）"))
+    let forget = gtk::Button::builder()
+        .label(t("Clear All but Pinned", "清空（保留固定的）"))
+        .css_classes(["flat", "error", "forget"])
         .build();
-    forget.add_css_class("destructive-action");
+    // libadwaita before 1.6 has no button row.
+    let forget_row = adw::PreferencesRow::builder()
+        .activatable(false)
+        .child(&forget)
+        .build();
+    let automatic = adw::SwitchRow::builder()
+        .title(t("Update Automatically", "自动更新"))
+        .subtitle(t(
+            "Installs new versions while you are not using HubClip.",
+            "在你没有使用 HubClip 时安装新版本。",
+        ))
+        .active(now.updates)
+        .build();
+    let look_now = gtk::Button::builder()
+        .label(t("Check Now", "立即检查"))
+        .valign(gtk::Align::Center)
+        .css_classes(["pill-button"])
+        .build();
+    let version = adw::ActionRow::builder()
+        .title(t("Version", "版本"))
+        .build();
+    version.add_suffix(&look_now);
 
     let look = adw::PreferencesGroup::builder()
         .title(t("Appearance", "外观"))
@@ -76,10 +98,18 @@ pub fn show(window: &Rc<Window>) {
         .build();
     clips.add(&limit);
     clips.add(&private);
-    clips.add(&forget);
+    clips.add(&forget_row);
     let page = adw::PreferencesPage::new();
     page.add(&look);
     page.add(&clips);
+    if window.update_words().is_some() {
+        let updates = adw::PreferencesGroup::builder()
+            .title(t("Updates", "更新"))
+            .build();
+        updates.add(&automatic);
+        updates.add(&version);
+        page.add(&updates);
+    }
     let dialog = adw::PreferencesDialog::builder()
         .title(t("Settings", "设置"))
         .content_width(460)
@@ -89,10 +119,24 @@ pub fn show(window: &Rc<Window>) {
     let me = window.clone();
     transparency.connect_value_notify(move |row| me.set_tint(row.value() / 100.0));
     let me = window.clone();
-    forget.connect_activated(move |_| {
+    forget.connect_clicked(move |_| {
         me.send(Request::Clear);
         me.toast(t("Cleared", "已清空"));
     });
+    let me = window.clone();
+    look_now.connect_clicked(move |_| me.send(Request::Update));
+    // Follows the service while the dialog is open.
+    let me = window.clone();
+    let row = version.downgrade();
+    let show = move || {
+        let (Some(row), Some(words)) = (row.upgrade(), me.update_words()) else {
+            return glib::ControlFlow::Break;
+        };
+        row.set_subtitle(&words);
+        glib::ControlFlow::Continue
+    };
+    show();
+    glib::timeout_add_local(std::time::Duration::from_millis(500), show);
     // Saved once, on closing.
     let me = window.clone();
     dialog.connect_closed(move |_| {
@@ -100,6 +144,7 @@ pub fn show(window: &Rc<Window>) {
             limit: limit.value() as usize,
             transparency: transparency.value() / 100.0,
             skips_private: private.is_active(),
+            updates: automatic.is_active(),
             language: LANGUAGES[language.selected() as usize % LANGUAGES.len()],
         };
         if wanted != me.preferences() {
