@@ -4,6 +4,8 @@ struct SettingsView: View {
     let hub: HubModel
     let clips: ClipModel
     let updates: UpdateModel
+    /// Shows the panel, which is what the transparency changes.
+    var preview: () -> Void = {}
     @AppStorage(Preferences.updates) private var updatesAutomatically = true
     @State private var opensAtLogin = LoginItem.enabled
     @AppStorage(Preferences.transparency) private var transparency = 0.3
@@ -15,12 +17,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Appearance") {
-                LabeledContent("Transparency") {
+                LabeledContent {
                     HStack {
-                        Slider(value: $transparency, in: 0 ... 1).frame(width: 180)
-                        NumberField(name: "Transparency", unit: "%", range: 0 ... 100, value: Binding { Int((transparency * 100).rounded()) } set: { transparency = Double($0) / 100 })
+                        Slider(value: Binding { 1 - transparency } set: { transparency = 1 - $0 }, in: 0 ... 1).labelsHidden().frame(width: 180)
+                        NumberField(name: "Opacity", unit: "%", range: 0 ... 100, value: Binding { Int(((1 - transparency) * 100).rounded()) } set: { transparency = Double(100 - $0) / 100 })
                     }
+                } label: {
+                    Text("Opacity")
+                    Text("100% is solid.")
                 }
+                .onChange(of: transparency) { preview() }
             }
             Section("Clipboard") {
                 LabeledContent("Open the clipboard") { Text(verbatim: "⌃⌘V") }

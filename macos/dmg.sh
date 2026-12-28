@@ -16,6 +16,10 @@ codesign -dv build/HubClip.app 2>&1 | grep -q "Signature=adhoc" && {
 	echo "The app has no certificate; run create-signing-identity.sh first." >&2
 	exit 1
 }
+if grep -qaF "$HOME" build/HubClip.app/Contents/MacOS/*; then
+	echo "The programs contain a folder of this computer." >&2
+	exit 1
+fi
 folder=build/dmg
 rm -rf "$folder"
 mkdir -p "$folder" ../dist

@@ -5,7 +5,11 @@ pub mod detector;
 pub mod follow;
 pub mod hub;
 pub mod local;
+pub mod once;
 pub mod screen;
+pub mod service;
+#[cfg(unix)]
+pub mod socket;
 pub mod sync;
 pub mod tv;
 pub mod update;

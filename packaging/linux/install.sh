@@ -24,6 +24,8 @@ for program in hubclip hubclip-window; do
 	install -m 755 "$from/$program" "$bin/$program.new"
 	mv "$bin/$program.new" "$bin/$program"
 done
+# A window of the old version would keep answering in place of the new one.
+pkill -x -u "$(id -u)" hubclip-window || true
 cp -r "$from/icons/." "$share/icons/hicolor/" 2>/dev/null || {
 	mkdir -p "$share/icons/hicolor"
 	cp -r "$from/icons/." "$share/icons/hicolor/"

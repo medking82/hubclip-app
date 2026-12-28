@@ -2,7 +2,7 @@
 use hubclip_core::clipboard::{Content, Entry, History};
 use hubclip_core::sync::{self, Notice, Shared};
 use hubclip_core::update::{self, Updater};
-use hubclip_core::{Event, config, detector, follow, screen};
+use hubclip_core::{Event, config, detector, follow, once, screen};
 use std::path::Path;
 use std::sync::{Arc, MutexGuard};
 use std::thread;
@@ -52,6 +52,12 @@ fn failed(e: impl std::fmt::Display) -> HubClipError {
 pub trait Listener: Send + Sync {
     /// Called from a background thread.
     fn updated(&self, update: Update);
+}
+
+/// Makes this the one copy that runs, until the app quits. False if another is.
+#[uniffi::export]
+pub fn claim_computer() -> Result<bool, HubClipError> {
+    once::claim().map_err(failed)
 }
 
 /// Starts following the button. It runs until the app quits. False if no TV is

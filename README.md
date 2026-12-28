@@ -10,12 +10,15 @@ Two computers, one keyboard and mouse: press the button on your USB hub and the 
 
 <a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-arm64.dmg"><img src="docs/images/download-mac-en.png" height="48" alt="Download for Mac"></a>
 <a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-x86_64.AppImage"><img src="docs/images/download-ubuntu-en.png" height="48" alt="Download for Ubuntu"></a>
+<a href="https://github.com/medking82/hubclip-app/releases/latest/download/HubClip-x64-Setup.exe"><img src="docs/images/download-windows-en.png" height="48" alt="Download for Windows (beta)"></a>
 
-Free, no account, and it keeps itself up to date. A Windows version is being worked on and cannot be downloaded yet.
+Free, no account, and it keeps itself up to date.
+
+**The Windows version is a beta.** The clipboard history has been tried on one Windows 11 laptop. Switching the TV with the hub, sharing the clipboard with another computer and starting with Windows have not been tried on real equipment yet.
 
 **What it works with today:**
 
-- **Computers:** a Mac with Apple silicon (macOS 14 or later), or Ubuntu 24.04 or later
+- **Computers:** a Mac with Apple silicon (macOS 14 or later), Ubuntu 24.04 or later, or 64-bit Windows 11 (beta)
 - **Hub:** tried only with the UGREEN CM691
 - **TV:** LG TVs with webOS
 
@@ -38,9 +41,16 @@ Do this on both computers.
 
 If it does not open, see the [guide](docs/GUIDE.md#ubuntu-does-not-open-the-download).
 
+### Windows (beta)
+
+1. Open the download. The installer is not signed, so Windows may say that it protected your PC. Choose More info, then Run anyway.
+2. Choose Install.
+
+If your browser or Windows still stops it, see the [guide](docs/GUIDE.md#windows-stops-the-download).
+
 ## Start using it
 
-It works right away: copy as usual, then press **Control+Command+V** on a Mac or **Ctrl+Alt+V** on Ubuntu to find the text and pictures you copied earlier.
+It works right away: copy as usual, then press **Control+Command+V** on a Mac or **Ctrl+Alt+V** on Ubuntu and Windows to find the text and pictures you copied earlier.
 
 The other two features need setting up once. For now that means editing a text file and typing a few commands; the guide takes you through it:
 

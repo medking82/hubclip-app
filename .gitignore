@@ -3,4 +3,5 @@
 /macos/build
 /macos/Generated
 target
+/windows/build
 /dist

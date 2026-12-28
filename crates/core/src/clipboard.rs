@@ -261,7 +261,6 @@ fn now() -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hubclip-{name}-{}", std::process::id()));
@@ -307,9 +306,13 @@ mod tests {
         assert!(h.entries()[0].pinned);
         h.clear().unwrap();
         assert_eq!(texts(&h), ["a"]);
-        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&d), 0o700);
-        assert_eq!(mode(&d.join("history.json")), 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&d), 0o700);
+            assert_eq!(mode(&d.join("history.json")), 0o600);
+        }
         fs::remove_dir_all(d).unwrap();
     }
 

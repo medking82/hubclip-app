@@ -13,16 +13,16 @@
 
 ## Open and paste
 
-| | Mac | Ubuntu |
-|---|---|---|
-| Open | Control+Command+V, or the menu bar icon | Ctrl+Alt+V |
-| Paste the selected one | Return or double-click | Return or double-click |
-| Paste one of the first nine | Command+1 to 9 | Ctrl+1 to 9 |
-| Several in order | yes | not yet |
+| | Mac | Ubuntu | Windows (beta) |
+|---|---|---|---|
+| Open | Control+Command+V, or the menu bar icon | Ctrl+Alt+V | Ctrl+Alt+V, or the icon near the clock |
+| Paste the selected one | Return or double-click | Return or double-click | Enter or double-click |
+| Paste one of the first nine | Command+1 to 9 | Ctrl+1 to 9 | Ctrl+1 to 9 |
+| Several in order | yes | not yet | yes |
 
 The last 5 to 200 copies are kept; choose how many in the settings. Pinned ones always stay.
 
-To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself.
+To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself. On Windows you choose when you install it, and can change it in the settings.
 
 ![HubClip on a Mac, in light and dark](images/mac-en.png)
 
@@ -48,6 +48,8 @@ Both features below need the terminal and a settings file. Each computer has its
    ```
 
 Changes count once you save the file and restart HubClip. On a Mac, quit HubClip and open it again. On Ubuntu, run `systemctl --user restart hubclip` in the terminal.
+
+**On Windows** you need no terminal. Right-click the HubClip icon near the clock, choose Settings, then Open Settings Folder. If there is no file called `config.toml`, create it with Notepad; choose All files when you save, so that it does not become `config.toml.txt`. To restart HubClip, right-click the icon, choose Quit HubClip, and open it again from the Start menu. Both features below are untested on Windows.
 
 ## Let the TV follow the button
 
@@ -75,6 +77,8 @@ Do this on both computers.
    ~/.local/bin/hubclip pair
    ```
 
+   Windows: restart HubClip, open its settings and choose Pair Again under TV.
+
 3. Restart HubClip and try the button on the hub.
 
 ## Share the clipboard between the computers
@@ -95,7 +99,9 @@ The computers recognise each other by a key file that both have. **Anyone with t
    ~/.local/bin/hubclip new-clipboard-key
    ```
 
-2. Copy the file to the same place on the other computer, with a USB stick or `scp`. Delete it from the stick afterwards. `.config` is a hidden folder: press Command+Shift+. in the Mac's Finder, or Ctrl+H in Ubuntu's Files, to see it.
+   The Windows version cannot create the key yet, so do this on the Mac or the Ubuntu computer.
+
+2. Copy the file to the same place on the other computer, with a USB stick or `scp`. Delete it from the stick afterwards. `.config` is a hidden folder: press Command+Shift+. in the Mac's Finder, or Ctrl+H in Ubuntu's Files, to see it. On Windows the file belongs in the settings folder, `%APPDATA%\HubClip`.
 3. On only one of the two, add the other computer's name or IP address to the settings file:
 
    ```toml
@@ -113,6 +119,7 @@ To stop sharing, write `sync = false` below `[clipboard]`.
 
 - **Mac:** allow the local network, and allow reading what you copy. To paste for you, HubClip needs System & App Protection Override from macOS 27.3 (allow all apps), or Accessibility before that.
 - **Ubuntu:** the first paste asks whether HubClip may control the keyboard.
+- **Windows:** nothing for pasting.
 
 Without the paste permission HubClip only copies, and you press the paste shortcut yourself.
 
@@ -131,8 +138,9 @@ To remove it:
 
 - **Mac:** quit HubClip and move it to the Trash.
 - **Ubuntu:** in the terminal, go to the folder with the download and run `./HubClip-x86_64.AppImage uninstall`. If you deleted the file, download it again.
+- **Windows:** open Settings, Apps, Installed apps, and uninstall HubClip there. It asks whether to delete your settings and history too.
 
-Your settings and history stay on the computer.
+On a Mac and on Ubuntu your settings and history stay on the computer.
 
 ## If something does not work
 
@@ -147,6 +155,14 @@ chmod +x HubClip-x86_64.AppImage
 
 If it says that GTK or libadwaita is missing, the system is too old. HubClip needs Ubuntu 24.04 or later.
 
+### Windows stops the download
+
+HubClip's Windows installer is not signed yet, so Windows does not know who made it. Continue only with a file from [HubClip's release page](https://github.com/medking82/hubclip-app/releases/latest).
+
+- **The browser holds the file back:** open the list of downloads and choose to keep the file.
+- **"Windows protected your PC":** choose More info, then Run anyway.
+- **Smart App Control blocks it:** there is no way to allow a single app, so HubClip cannot be installed on that computer for now.
+
 ### The TV does not follow the button
 
 - If the TV or the computer you switch to is off, the picture stays as it is.
@@ -157,6 +173,7 @@ If it says that GTK or libadwaita is missing, the system is too old. HubClip nee
 
 - Copied files are skipped; only text and pictures are kept.
 - On Ubuntu, pasting into a terminal may not work, because terminals usually paste with Ctrl+Shift+V.
+- On Windows, HubClip cannot paste into programs that run as administrator.
 
 ## What it works with
 
@@ -164,6 +181,6 @@ If it says that GTK or libadwaita is missing, the system is too old. HubClip nee
 |---|---|
 | Mac | Apple silicon, macOS 14 or later. Tried only on macOS 27.3. |
 | Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. |
-| Windows | Being worked on; no download yet. |
+| Windows | Beta. 64-bit Windows 11, tried on one laptop, without a hub, a TV or a second computer. |
 | Hub | Tried only with the UGREEN CM691. Another hub that switches the same way may work once its model is described in the settings file; see [Other hubs](DEVELOPING.md#other-hubs). |
 | TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs and computer monitors do not work yet. |

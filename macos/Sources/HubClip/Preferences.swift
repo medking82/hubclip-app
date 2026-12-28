@@ -1,7 +1,7 @@
 import Foundation
 
 enum Preferences {
-    /// 0 is solid, 1 has no tint at all.
+    /// 0 is solid, 1 has no tint at all. The settings show the opposite, opacity.
     static let transparency = "transparency"
     static let limit = "clipboardLimit"
     static let skipsPrivate = "skipsPrivateContent"

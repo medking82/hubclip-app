@@ -24,7 +24,8 @@
 "Looking for the hub" = "正在查找 Hub";
 "TV not reachable" = "连不上电视";
 "Appearance" = "外观";
-"Transparency" = "透明度";
+"Opacity" = "不透明度";
+"100% is solid." = "100% 完全不透明。";
 "Clipboard" = "剪贴板";
 "Open the clipboard" = "打开剪贴板";
 "Skip passwords" = "跳过密码";

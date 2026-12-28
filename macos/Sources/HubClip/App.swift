@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Must not take the running app's place on the link.
             if Snapshot.runIfAsked(hub: hub) { return }
         #endif
+        guard OnlyCopy.claim() else { exit(0) } // The login service leaves it at that.
         clips.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
@@ -41,6 +42,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.map { $0.panel?.isOpen != true && $0.settings?.isVisible != true } ?? true
         }
         hotKey = HotKey { [weak self] in self?.togglePanel() }
+        OnlyCopy.whenAsked(self, #selector(showPanel))
+    }
+
+    /// Opening HubClip again while it runs.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        showPanel()
+        return false
+    }
+
+    @objc private func showPanel() {
+        panel?.show(below: icon)
     }
 
     /// Redraws the icon each time the hub moves.
@@ -63,14 +75,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item?.menu = nil
     }
 
+    /// Where the menu bar icon is.
+    private var icon: NSRect? {
+        item?.button.flatMap { button in button.window?.convertToScreen(button.convert(button.bounds, to: nil)) }
+    }
+
     private func togglePanel() {
-        let icon = item?.button.flatMap { button in button.window?.convertToScreen(button.convert(button.bounds, to: nil)) }
         panel?.toggle(below: icon)
     }
 
     @objc private func showSettings() {
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates) { [weak self] in self?.panel?.preview(below: self?.icon) }))
             window.title = String(localized: "HubClip Settings")
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

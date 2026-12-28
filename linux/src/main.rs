@@ -9,7 +9,8 @@ use anyhow::Result;
 use gtk::{gdk, gio, glib};
 use hubclip_core::clipboard::{Content, Entry};
 use hubclip_core::detector::Side;
-use hubclip_core::local::{self, Language, Preferences, Request, State};
+use hubclip_core::local::{Language, Preferences, Request, State};
+use hubclip_core::socket;
 use hubclip_core::update::Status;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -30,21 +31,31 @@ fn main() -> glib::ExitCode {
         css.load_from_string(include_str!("style.css"));
         add_css(&css);
     });
-    // The shortcut starts the program again; that closes an open window.
-    app.connect_activate(|app| match app.active_window() {
-        Some(window) => window.close(),
-        None => {
-            let app = app.clone();
-            let hold = app.hold();
-            glib::spawn_future_local(async move {
-                let state = ask(Request::State).await;
-                let language = state.as_ref().map(|s| s.preferences.language);
-                words::speak(language.unwrap_or(Language::System));
-                Window::open(&app, state);
-                drop(hold);
-            });
-        }
-    });
+    // Starting the program again reaches this one. The shortcut does so too, and
+    // closes the window in use; one behind others comes to the front. A hidden
+    // window is only finishing a paste.
+    app.connect_activate(
+        |app| match app.windows().into_iter().find(|w| w.is_visible()) {
+            Some(window) if window.is_active() => window.close(),
+            // GNOME starts the shortcut without the token that lets a program
+            // raise its window, but it does put a newly shown one in front.
+            Some(window) => {
+                window.set_visible(false);
+                window.present();
+            }
+            None => {
+                let app = app.clone();
+                let hold = app.hold();
+                glib::spawn_future_local(async move {
+                    let state = ask(Request::State).await;
+                    let language = state.as_ref().map(|s| s.preferences.language);
+                    words::speak(language.unwrap_or(Language::System));
+                    Window::open(&app, state);
+                    drop(hold);
+                });
+            }
+        },
+    );
     app.run()
 }
 
@@ -59,7 +70,7 @@ fn add_css(css: &gtk::CssProvider) {
 
 /// Asks the service without holding up the window.
 async fn ask(request: Request) -> Result<State> {
-    gio::spawn_blocking(move || local::ask(&local::socket()?, &request))
+    gio::spawn_blocking(move || socket::ask(&socket::path()?, &request))
         .await
         .unwrap_or_else(|_| anyhow::bail!("HubClip failed"))
 }
@@ -142,6 +153,7 @@ impl Window {
             .content_width(30)
             .content_height(16)
             .valign(gtk::Align::Center)
+            .css_classes(["hub"])
             .build();
         let status = label("meta");
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -460,10 +472,28 @@ impl Window {
     }
 
     pub fn set_tint(&self, transparency: f64) {
-        self.tint.load_from_string(&format!(
+        let mut css = format!(
             "window.hubclip {{ background: alpha(@window_bg_color, {:.2}); }}",
             1.0 - transparency
-        ));
+        );
+        // Little or no tint: what is read or pressed brings its own, so it
+        // shows on anything.
+        if transparency > 0.4 {
+            let halo = format!("0 0 3px alpha(@window_bg_color, {transparency:.2})");
+            let halo = [halo.as_str(); 4].join(", ");
+            let back = transparency * 0.8;
+            css += &format!(
+                ".hubclip label, .hubclip text {{ text-shadow: {halo}; }}
+                .hubclip image {{ -gtk-icon-shadow: {halo}; }}
+                .hubclip .suggested-action label {{ text-shadow: none; }}
+                .hubclip .hub {{ background: alpha(@window_bg_color, {back:.2}); border-radius: 8px; }}
+                .hubclip entry.search, .hubclip .side row:selected,
+                .hubclip button.pill:not(.suggested-action) {{
+                    background: alpha(mix(@window_bg_color, @window_fg_color, 0.12), {back:.2});
+                }}"
+            );
+        }
+        self.tint.load_from_string(&css);
     }
 
     fn fill(&self) {
@@ -630,7 +660,11 @@ impl Window {
             self.window.set_visible(false);
             glib::timeout_future(Duration::from_millis(120)).await;
             let first = !paste::allowed();
-            if let Err(e) = paste::press().await {
+            // Without an answer the program would stay, unseen, for good. The
+            // first time the user has a question to read.
+            let limit = Duration::from_secs(if first { 120 } else { 10 });
+            let pressed = glib::future_with_timeout(limit, paste::press()).await;
+            if let Err(e) = pressed.unwrap_or_else(|_| Err(anyhow::anyhow!("no answer"))) {
                 eprintln!("paste: {e:#}");
                 let what = t("Copied. Press Ctrl+V to paste.", "已复制，按 Ctrl+V 粘贴。");
                 if first {

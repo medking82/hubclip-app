@@ -942,7 +942,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hubclip-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -957,11 +957,12 @@ dependencies = [
  "toml",
  "tungstenite",
  "ureq",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "hubclip-window"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "ashpd",
