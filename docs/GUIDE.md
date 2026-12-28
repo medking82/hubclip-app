@@ -15,7 +15,7 @@
 
 | | Mac | Ubuntu | Windows (beta) |
 |---|---|---|---|
-| Open | Control+Command+V, or the menu bar icon | Ctrl+Alt+V | Ctrl+Alt+V, or the icon near the clock |
+| Open | Control+Command+V, or the menu bar icon | Ctrl+Alt+V, or the icon in the top bar | Ctrl+Alt+V, or the icon near the clock |
 | Paste the selected one | Return or double-click | Return or double-click | Enter or double-click |
 | Paste one of the first nine | Command+1 to 9 | Ctrl+1 to 9 | Ctrl+1 to 9 |
 | Several in order | yes | not yet | yes |

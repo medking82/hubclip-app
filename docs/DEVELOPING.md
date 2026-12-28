@@ -55,11 +55,29 @@ Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it
 `crates/core/src/once.rs` locks `~/.config/hubclip/running.lock` while HubClip runs. The system releases it when the program ends, so neither a crash nor the restart after an update is held up.
 
 - **Mac.** A second copy asks the first to open its panel and quits. A new version also ends a running 0.2.0 or older, which takes no lock.
-- **Ubuntu.** A second `hubclip run` stops with a message. GTK keeps the window to one: starting it again brings it to the front, or closes it if it is already in use, which is how Ctrl+Alt+V works. The installer ends a window left over from the old version.
+- **Ubuntu.** A second `hubclip run` stops with a message. GTK keeps the window to one: starting it again brings it to the front, or closes it if it is already in use, which is how Ctrl+Alt+V works. `hubclip-window --open`, `--settings` and `--quit` are what the menu of the icon in the top bar asks for; `crates/cli/src/tray.rs` puts it there from the service, so it stays when the window closes. Quit ends the service too, and opening the window starts it again. The installer ends a window left over from the old version.
+
+## Size on screen
+
+One rule for every system. It counts logical pixels (points on the Mac, effective pixels on Windows), after the system's scaling, and only the part of the screen that menu bars, docks and taskbars leave free. `W` and `H` are that part's width and height.
+
+| | Rule | 1280×626 | 1920×986 | 2560×1326 | 3840×2046 |
+|---|---|---|---|---|---|
+| Panel width | 0.21 `W`, from 360 to 400 | 360 | 400 | 400 | 400 |
+| Panel height | 0.46 `H`, from 400 to 560, never over 0.7 `H` | 400 | 454 | 560 | 560 |
+| Settings height | its content, up to 640 and 0.7 `H`; the rest scrolls | 438 | 640 | 640 | 640 |
+
+- The columns are what 720p, 1080p, 1440p and 4K leave free at 100%. A 4K screen at 200% counts as 1920×1080, and at 150% as 2560×1440.
+- Text and controls keep their size. A larger screen shows more entries, up to the limit, and not larger ones. Pictures in the list are a quarter of the panel's height.
+- While opacity is being changed the panel shows next to the settings, 12 away on the roomier side and level with their top. If there is no room it goes behind them, never in front.
+
+On the Mac this is `macos/Sources/HubClip/Fit.swift`, and `--snapshot` draws these four screens. On Windows it is `windows/src/Fit.cs`, the settings height includes the title bar, and `--snapshot` draws 1080p, 1440p and 4K at 100, 150 and 200%.
+
+Ubuntu's window has two columns, so it is wider: 0.38 of the screen's width, from 640 to 760. This is `linux/src/fit.rs`. Wayland tells a program neither the free part nor which screen its window will open on, so it subtracts GNOME's top bar and suits the smallest screen connected. Settings open inside the window, which stays in sight around them while opacity changes. Pictures in the list keep their size, because the right column shows the chosen one large.
 
 ## Icon
 
-The icon is one drawing fitted to each system: `macos/icon.svg`, `icons/linux.svg` and `icons/windows.svg`, with `icons/small.svg` for 16 to 32 pixels and `icons/symbolic.svg` in one colour. `icons/draw.py` makes `windows.ico` from them.
+The icon is one drawing fitted to each system: `macos/icon.svg`, `icons/linux.svg` and `icons/windows.svg`, with `icons/small.svg` for 16 to 32 pixels and `icons/symbolic.svg` in one colour. `icons/tray-*.svg` are the hub and its lights for Ubuntu's top bar, used where a TV follows the hub. `icons/draw.py` makes `windows.ico` from them.
 
 ## Planned: computer monitors
 

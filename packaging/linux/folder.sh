@@ -16,6 +16,9 @@ while read -r size drawing name; do
 done <<END
 scalable linux
 symbolic symbolic -symbolic
+symbolic tray-hub -tray-hub-symbolic
+symbolic tray-here -tray-here-symbolic
+symbolic tray-away -tray-away-symbolic
 16x16 small
 24x24 small
 32x32 small

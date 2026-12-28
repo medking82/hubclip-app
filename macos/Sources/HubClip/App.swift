@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelController?
     private var hotKey: HotKey?
     private var settings: NSWindow?
+    private let room = Room()
 
     static func main() {
         let app = NSApplication.shared
@@ -84,14 +85,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel?.toggle(below: icon)
     }
 
+    @objc private func measure() {
+        if let area = (settings?.screen ?? NSScreen.main)?.visibleFrame { room.height = Fit.settings(in: area.size) }
+    }
+
     @objc private func showSettings() {
+        measure()
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates) { [weak self] in self?.panel?.preview(below: self?.icon) }))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates, room: room) { [weak self] in
+                if let self, let settings { panel?.preview(beside: settings) }
+            }))
             window.title = String(localized: "HubClip Settings")
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
             settings = window
+            for change in [NSWindow.didChangeScreenNotification, NSApplication.didChangeScreenParametersNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(measure), name: change, object: nil)
+            }
         }
         NSApp.activate()
         settings?.makeKeyAndOrderFront(nil)

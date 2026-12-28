@@ -30,6 +30,8 @@ cp -r "$from/icons/." "$share/icons/hicolor/" 2>/dev/null || {
 	mkdir -p "$share/icons/hicolor"
 	cp -r "$from/icons/." "$share/icons/hicolor/"
 }
+# A running desktop looks for new icons only if this folder changed.
+touch "$share/icons/hicolor"
 gtk-update-icon-cache -qt "$share/icons/hicolor" 2>/dev/null || true
 sed "s|@HOME@|$HOME|g" "$from/com.medking82.HubClip.desktop" >"$share/applications/com.medking82.HubClip.desktop"
 # Only once: whoever removes the shortcut does not want it back.

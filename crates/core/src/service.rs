@@ -3,7 +3,7 @@
 use crate::clipboard::{Content, Entry, History};
 use crate::config::{self, ClipboardConfig, TvConfig};
 use crate::detector::Side;
-use crate::local::{Preferences, Request, State};
+use crate::local::{Language, Preferences, Request, State};
 use crate::sync::{self, Notice, Notify, Shared};
 use crate::update::{self, Updater};
 use crate::{Event, follow, screen};
@@ -44,6 +44,10 @@ impl Status {
             Event::TvUnreachable(_) => s.1 = Some(false),
             _ => {}
         }
+    }
+
+    pub fn side(&self) -> Option<Side> {
+        self.0.lock().unwrap().0
     }
 }
 
@@ -118,6 +122,11 @@ impl Service {
     /// Whether to leave out what password managers mark as secret.
     pub fn skips_private(&self) -> Arc<AtomicBool> {
         self.skips_private.clone()
+    }
+
+    /// The language the user chose.
+    pub fn language(&self) -> Language {
+        self.preferences.lock().unwrap().language
     }
 
     /// Records what another program copied.

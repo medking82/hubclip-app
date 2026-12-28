@@ -3,21 +3,13 @@ use crate::words::t;
 use adw::prelude::*;
 use gtk::glib;
 use hubclip_core::local::{Language, Preferences, Request};
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 const LANGUAGES: [Language; 3] = [Language::System, Language::Chinese, Language::English];
 
 pub fn show(window: &Rc<Window>) {
     let now = window.preferences();
-    let number = |title, subtitle: &str, low, high, step, value| {
-        let row = adw::SpinRow::with_range(low, high, step);
-        row.set_title(title);
-        row.set_subtitle(subtitle);
-        row.set_value(value);
-        // Applied when done, so passing a low number deletes nothing.
-        row.set_update_policy(gtk::SpinButtonUpdatePolicy::IfValid);
-        row
-    };
     let language = adw::ComboRow::builder()
         .title(t("Language", "语言"))
         .subtitle(t("From the next time you open it.", "下次打开时生效。"))
@@ -37,20 +29,17 @@ pub fn show(window: &Rc<Window>) {
         "100 is solid, 0 is clear. Without a blur extension, higher is easier to read.",
         "100 完全不透明，0 完全透明。没有模糊扩展时，建议调高。",
     );
-    let opacity = number(
+    let (opacity_row, opacity) = number(
         t("Opacity (%)", "不透明度（%）"),
         solid,
-        0.0,
-        100.0,
-        5.0,
+        0.0..=100.0,
         ((1.0 - now.transparency) * 100.0).round(),
     );
-    let limit = number(
+    // Applied on closing, so passing a low number deletes nothing.
+    let (limit_row, limit) = number(
         t("Keep", "保留条数"),
         t("Pinned items always stay.", "固定的内容不会清掉。"),
-        5.0,
-        200.0,
-        5.0,
+        5.0..=200.0,
         now.limit as f64,
     );
     let private = adw::SwitchRow::builder()
@@ -91,12 +80,12 @@ pub fn show(window: &Rc<Window>) {
     let look = adw::PreferencesGroup::builder()
         .title(t("Appearance", "外观"))
         .build();
-    look.add(&opacity);
+    look.add(&opacity_row);
     look.add(&language);
     let clips = adw::PreferencesGroup::builder()
         .title(t("Clipboard", "剪贴板"))
         .build();
-    clips.add(&limit);
+    clips.add(&limit_row);
     clips.add(&private);
     clips.add(&forget_row);
     let page = adw::PreferencesPage::new();
@@ -117,7 +106,7 @@ pub fn show(window: &Rc<Window>) {
     dialog.add(&page);
 
     let me = window.clone();
-    opacity.connect_value_notify(move |row| me.set_tint(1.0 - row.value() / 100.0));
+    opacity.connect_value_changed(move |a| me.set_tint(1.0 - a.value() / 100.0));
     let me = window.clone();
     forget.connect_clicked(move |_| {
         me.send(Request::Clear);
@@ -141,8 +130,8 @@ pub fn show(window: &Rc<Window>) {
     let me = window.clone();
     dialog.connect_closed(move |_| {
         let wanted = Preferences {
-            limit: limit.value() as usize,
-            transparency: (100.0 - opacity.value()) / 100.0,
+            limit: limit.value().round() as usize,
+            transparency: (100.0 - opacity.value().round()) / 100.0,
             skips_private: private.is_active(),
             updates: automatic.is_active(),
             language: LANGUAGES[language.selected() as usize % LANGUAGES.len()],
@@ -153,4 +142,64 @@ pub fn show(window: &Rc<Window>) {
         }
     });
     dialog.present(Some(&window.window));
+}
+
+/// A number to drag or type; both change the one value returned.
+fn number(
+    title: &str,
+    subtitle: &str,
+    range: RangeInclusive<f64>,
+    value: f64,
+) -> (adw::PreferencesRow, gtk::Adjustment) {
+    let adjustment = gtk::Adjustment::new(value, *range.start(), *range.end(), 5.0, 10.0, 0.0);
+    let typed = gtk::SpinButton::builder()
+        .adjustment(&adjustment)
+        .numeric(true)
+        .update_policy(gtk::SpinButtonUpdatePolicy::IfValid)
+        .valign(gtk::Align::Center)
+        .css_classes(["typed"])
+        .build();
+    let label = |text: &str| {
+        let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true);
+        label.build()
+    };
+    let small = label(subtitle);
+    small.add_css_class("subtitle");
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    words.set_hexpand(true);
+    words.set_valign(gtk::Align::Center);
+    words.append(&label(title));
+    words.append(&small);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    top.add_css_class("words");
+    top.append(&words);
+    top.append(&typed);
+    let dragged = gtk::Scale::new(gtk::Orientation::Horizontal, Some(&adjustment));
+    dragged.set_round_digits(0);
+    dragged.add_css_class("number");
+    for (widget, name) in [
+        (typed.upcast_ref::<gtk::Widget>(), title),
+        (dragged.upcast_ref(), title),
+    ] {
+        widget.update_property(&[gtk::accessible::Property::Label(name)]);
+        // The wheel scrolls the page, and changes nothing on its way.
+        let scrolling: Vec<_> = widget
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .filter_map(|c| c.ok()?.downcast::<gtk::EventControllerScroll>().ok())
+            .collect();
+        for controller in scrolling {
+            widget.remove_controller(&controller);
+        }
+    }
+    let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    both.append(&top);
+    both.append(&dragged);
+    let row = adw::PreferencesRow::builder()
+        .title(title)
+        .activatable(false)
+        .focusable(false)
+        .child(&both)
+        .build();
+    (row, adjustment)
 }

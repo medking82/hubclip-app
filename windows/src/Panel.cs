@@ -19,10 +19,10 @@ namespace HubClip
     {
         /// Room around the panel for its shadow and for the spring to overshoot.
         const double Edge = 24;
-        const double PanelWidth = 400, PanelHeight = 600;
 
         public Action Settings = () => { };
 
+        Size panel;
         readonly Border face, tint, halo;
         readonly ImageBrush behind = new ImageBrush { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
         readonly TextBox search;
@@ -58,8 +58,6 @@ namespace HubClip
             ShowInTaskbar = false;
             ResizeMode = ResizeMode.NoResize;
             Topmost = true;
-            Width = PanelWidth + 2 * Edge;
-            Height = PanelHeight + 2 * Edge;
             FontFamily = Look.Font;
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
@@ -175,6 +173,7 @@ namespace HubClip
             var scale = new ScaleTransform(1, 1);
             layers.RenderTransform = scale;
             layers.RenderTransformOrigin = new Point(0.5, 0.5);
+            Resize(new Size(400, 560));
             size = new Spring(0, 0.28, 0.28, v =>
             {
                 scale.ScaleX = scale.ScaleY = 0.9 + 0.1 * v;
@@ -240,6 +239,15 @@ namespace HubClip
             part.SizeChanged += (s, e) => part.Clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
         }
 
+        /// Before Windows' scaling, without the room for the shadow.
+        void Resize(Size to)
+        {
+            panel = to;
+            Width = to.Width + 2 * Edge;
+            Height = to.Height + 2 * Edge;
+            foreach (var row in rows.Values) row.Tall(to.Height / 4);
+        }
+
         // Opening and closing
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -270,17 +278,17 @@ namespace HubClip
             var settingsHandle = new WindowInteropHelper(settings).Handle;
             if (!Native.GetWindowRect(settingsHandle, out var box)) return;
             var (all, work, scale) = Native.Screen(new Native.Dot { X = box.Left + box.Width / 2, Y = box.Top + box.Height / 2 });
-            int w = (int)(Width * scale), h = (int)(Height * scale);
-            var edge = (int)(Edge * scale);
-            var x = box.Right - edge;
-            if (x + w - edge > work.Right) x = box.Left - w + edge;
-            if (x + edge < work.Left || h - edge * 2 > work.Height) return;
-            var y = Math.Max(work.Top - edge, Math.Min(box.Top - edge, work.Bottom - h + edge));
+            Rect Logical(Native.Box b) => new Rect(b.Left / scale, b.Top / scale, b.Width / scale, b.Height / scale);
+            var area = Logical(work);
+            Resize(Fit.Panel(area.Size));
+            var at = Fit.Beside(Logical(box), panel, area);
+            int x = (int)((at.X - Edge) * scale), y = (int)((at.Y - Edge) * scale), w = (int)(Width * scale), h = (int)(Height * scale);
 
             if (IsVisible) { size.Jump(0); Gone(); }
             var window = new WindowInteropHelper(this).EnsureHandle();
             previewStyle = Native.PassThrough(window);
             ShowActivated = false;
+            Topmost = false;
             screen = all;
             behind.ImageSource = SystemParameters.HighContrast ? null : Native.Blurred(all);
             open = true;
@@ -291,6 +299,8 @@ namespace HubClip
             for (var i = 0; i < 2; i++) Native.SetWindowPos(window, IntPtr.Zero, x, y, w, h, 0x0014);
             size.Jump(1);
             Show();
+            // Behind the settings, so that neither it nor its shadow covers them.
+            Native.SetWindowPos(window, settingsHandle, 0, 0, 0, 0, 0x0013);
             AlignBehind();
             scroll.ScrollToTop();
             UpdateLayout();
@@ -304,6 +314,7 @@ namespace HubClip
             Native.RestoreStyle(new WindowInteropHelper(this).Handle, previewStyle.Value);
             previewStyle = null;
             ShowActivated = true;
+            Topmost = true;
         }
 
         void Open(bool corner)
@@ -312,6 +323,7 @@ namespace HubClip
             Native.GetCursorPos(out var at);
             var (all, work, scale) = Native.Screen(at);
             screen = all;
+            Resize(Fit.Panel(new Size(work.Width / scale, work.Height / scale)));
             // A panel still fading out must not appear behind itself.
             if (IsVisible) { size.Jump(0); base.Hide(); }
             behind.ImageSource = SystemParameters.HighContrast ? null : Native.Blurred(all);
@@ -366,8 +378,8 @@ namespace HubClip
             behind.Viewbox = new Rect(
                 (box.Left + Edge * scale - screen.Left) / Native.Shrunk,
                 (box.Top + Edge * scale - screen.Top) / Native.Shrunk,
-                PanelWidth * scale / Native.Shrunk,
-                PanelHeight * scale / Native.Shrunk);
+                panel.Width * scale / Native.Shrunk,
+                panel.Height * scale / Native.Shrunk);
         }
 
         /// 0 is solid, 1 has no tint.
@@ -456,6 +468,7 @@ namespace HubClip
             };
             row.Click += (s, e) => Pick(row.Clip);
             row.Stand(clear);
+            row.Tall(panel.Height / 4);
             // Not when the list moves under a pointer at rest.
             row.MouseMove += (s, e) =>
             {
@@ -662,11 +675,12 @@ namespace HubClip
         }
 
         /// For drawing it without a screen.
-        public FrameworkElement Pose(ImageSource picture, string focused, params string[] chosen)
+        public FrameworkElement Pose(ImageSource picture, Rect part, Size fit, string focused, params string[] chosen)
         {
             open = true;
             behind.ImageSource = picture;
-            behind.Viewbox = new Rect(0, 0, picture.Width, picture.Height);
+            behind.Viewbox = part;
+            Resize(fit);
             focus = focused;
             picked.Clear();
             picked.AddRange(chosen);
@@ -688,6 +702,7 @@ namespace HubClip
         readonly TextBlock pin, origin, number;
         readonly Border badge;
         readonly ImageBrush picture;
+        readonly Border frame;
         readonly Spring pop, press;
         string loading;
 
@@ -729,7 +744,8 @@ namespace HubClip
             if (clip.Kind == Kind.Image)
             {
                 picture = new ImageBrush { Stretch = Stretch.UniformToFill };
-                all.Children.Add(new Border { Height = 140, CornerRadius = new CornerRadius(10), Background = Look.Ink(0.06), Child = new Border { CornerRadius = new CornerRadius(10), Background = picture } , Margin = new Thickness(0, 1, 0, 9) });
+                frame = new Border { CornerRadius = new CornerRadius(10), Background = Look.Ink(0.06), Child = new Border { CornerRadius = new CornerRadius(10), Background = picture }, Margin = new Thickness(0, 1, 0, 9) };
+                all.Children.Add(frame);
             }
             all.Children.Add(line);
             back = new Border { CornerRadius = new CornerRadius(16), Background = Brushes.Transparent, Child = all };
@@ -763,6 +779,8 @@ namespace HubClip
             Number(order);
         }
 
+        public void Tall(double height) { if (frame != null) frame.Height = height; }
+
         /// Its place among the chosen ones; 0 if it is not one.
         public void Number(int order)
         {
@@ -786,7 +804,7 @@ namespace HubClip
                     b.BeginInit();
                     b.CacheOption = BitmapCacheOption.OnLoad;
                     b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                    // It fills 352 by 140 on a screen at up to twice the size.
+                    // It fills at most 352 by 140 on a screen at up to twice the size.
                     if (wide / high > 352 / 140.0) b.DecodePixelHeight = (int)Math.Min(high, 280);
                     else b.DecodePixelWidth = (int)Math.Min(wide, 704);
                     b.UriSource = new Uri(file);

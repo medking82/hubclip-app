@@ -37,7 +37,7 @@ struct PanelView: View {
         // Little or no tint: a halo in the tint's colour keeps text readable.
         .shadow(color: Color(nsColor: .windowBackgroundColor).opacity(transparency > 0.4 && !solid ? transparency * 0.9 : 0), radius: 2)
         .padding(12)
-        .frame(width: 400, height: 600)
+        .frame(width: state.size.width, height: state.size.height)
         .background { Glass(transparency: solid ? 0 : transparency) }
         .clipShape(.rect(cornerRadius: 28, style: .continuous))
         .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
@@ -84,7 +84,7 @@ struct PanelView: View {
                             if NSApp.currentEvent?.clickCount == 2 { return paste([clip]) }
                             withAnimation(spring) { state.toggle(clip.id) }
                         } label: {
-                            Row(clip: clip, order: order(of: clip), focused: state.focus == clip.id, glide: glide)
+                            Row(clip: clip, order: order(of: clip), focused: state.focus == clip.id, picture: state.size.height / 4, glide: glide)
                         }
                         .buttonStyle(Springy(scale: 0.975))
                         .onHover { if $0 { withAnimation(spring) { state.focus = clip.id } } }
@@ -114,20 +114,23 @@ struct PanelView: View {
             HubIcon(side: hub.side)
             Text(status).font(.system(size: 13)).lineLimit(1)
             Spacer()
-            Button {
-                if count > 0 { pasteChosen(rows) } else { hub.showOnTelevision() }
-            } label: {
-                Text(count > 1 ? "Paste \(count) in Order" : count == 1 ? "Paste" : "Show on TV")
-                    .font(.system(size: 13, weight: .medium))
-                    .contentTransition(.opacity)
-                    .foregroundStyle(count > 0 ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-                    .padding(.horizontal, 16).frame(height: 34)
-                    .background(.primary.opacity(count > 0 ? 1 : 0.13), in: .capsule)
+            if count > 0 || hub.follows {
+                Button {
+                    if count > 0 { pasteChosen(rows) } else { hub.showOnTelevision() }
+                } label: {
+                    Text(count > 1 ? "Paste \(count) in Order" : count == 1 ? "Paste" : "Show on TV")
+                        .font(.system(size: 13, weight: .medium))
+                        .contentTransition(.opacity)
+                        .foregroundStyle(count > 0 ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                        .padding(.horizontal, 16).frame(height: 34)
+                        .background(.primary.opacity(count > 0 ? 1 : 0.13), in: .capsule)
+                }
+                .buttonStyle(Springy())
+                .disabled(count == 0 && hub.busy)
+                .transition(.opacity)
             }
-            .buttonStyle(Springy())
-            .disabled(count == 0 && hub.busy)
-            .opacity(count == 0 && !hub.follows ? 0 : 1)
         }
+        .frame(height: 34)
         .padding(.leading, 12).padding(.top, 10)
     }
 
@@ -185,11 +188,12 @@ private struct Row: View {
     let clip: Clip
     let order: Int?
     let focused: Bool
+    let picture: CGFloat
     let glide: Namespace.ID
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if case let .image(path, _, _) = clip.content { Thumbnail(path: path) }
+            if case let .image(path, _, _) = clip.content { Thumbnail(path: path).frame(height: picture) }
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: clip.title).font(.system(size: 14)).lineLimit(2)
                 Spacer(minLength: 0)
@@ -235,7 +239,6 @@ private struct Thumbnail: View {
 
     var body: some View {
         Color.primary.opacity(0.06)
-            .frame(height: 140)
             .overlay { if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() } }
             .clipShape(.rect(cornerRadius: 10, style: .continuous))
             .task(id: path) { image = await Self.load(path) }

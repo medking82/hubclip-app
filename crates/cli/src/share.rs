@@ -1,6 +1,7 @@
 //! Runs the clipboard service on Linux: the X11 clipboard, the link to the
-//! other computer and the window's socket.
+//! other computer, the icon in the top bar and the window's socket.
 use crate::linux::Clipboard;
+use crate::tray;
 use anyhow::{Context, Result, anyhow};
 use hubclip_core::config::Config;
 use hubclip_core::service::{Service, Status};
@@ -23,6 +24,7 @@ pub fn run(config: &Config, status: &Status) {
     service.share(&config.clipboard);
     thread::scope(|s| {
         s.spawn(|| service.update(status));
+        s.spawn(|| tray::run(&service, status, config.tv.enabled));
         s.spawn(|| {
             loop {
                 let answer = |request| {

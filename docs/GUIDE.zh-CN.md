@@ -15,7 +15,7 @@
 
 | | Mac | Ubuntu | Windows（测试版） |
 |---|---|---|---|
-| 打开 | Control+Command+V，或点菜单栏图标 | Ctrl+Alt+V | Ctrl+Alt+V，或点时钟旁边的图标 |
+| 打开 | Control+Command+V，或点菜单栏图标 | Ctrl+Alt+V，或点顶栏图标 | Ctrl+Alt+V，或点时钟旁边的图标 |
 | 粘贴选中的 | 回车或双击 | 回车或双击 | 回车或双击 |
 | 直接粘贴前九条 | Command+1 到 9 | Ctrl+1 到 9 | Ctrl+1 到 9 |
 | 选几条依次粘贴 | 支持 | 还不支持 | 支持 |

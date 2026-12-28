@@ -39,7 +39,9 @@ namespace HubClip
             preferences = kept = Core.State.Preferences;
             Width = ViewWidth + 16;
             SizeToContent = SizeToContent.Height;
-            MaxHeight = SystemParameters.WorkArea.Height;
+            // It opens in the middle of the screen the pointer is on.
+            Native.GetCursorPos(out var at);
+            Limit(at);
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Look.Paper;
@@ -49,11 +51,22 @@ namespace HubClip
             if (snapshot) return;
             Closing += (s, e) => { if (!closing) { e.Cancel = true; Hide(); } };
             Deactivated += (s, e) => previewPanel?.Invoke(this, false);
-            LocationChanged += (s, e) => previewPanel?.Invoke(this, false);
+            LocationChanged += (s, e) =>
+            {
+                previewPanel?.Invoke(this, false);
+                if (Native.GetWindowRect(new WindowInteropHelper(this).Handle, out var box))
+                    Limit(new Native.Dot { X = box.Left + box.Width / 2, Y = box.Top + box.Height / 2 });
+            };
             IsVisibleChanged += (s, e) => { if (!IsVisible) previewPanel?.Invoke(this, false); };
             Look.Changed += Theme;
             Core.Updated += Status;
             Closed += (s, e) => { Look.Changed -= Theme; Core.Updated -= Status; };
+        }
+
+        void Limit(Native.Dot at)
+        {
+            var (_, work, scale) = Native.Screen(at);
+            MaxHeight = Fit.Settings(new Size(work.Width / scale, work.Height / scale));
         }
 
         public void Finish() { closing = true; Close(); }
@@ -140,7 +153,7 @@ namespace HubClip
             television.Children.Add(Line(state, Button(T("Pair Again", "重新配对"), Pair)));
             Status();
             Enabled();
-            Content = new ScrollViewer { Focusable = false, Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            Content = new ScrollViewer { Focusable = false, Content = cards, Foreground = Look.Ink(), Template = scrollLook, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
         void Status()
@@ -396,6 +409,32 @@ namespace HubClip
   <Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='{TemplateBinding Padding}'>
     <ScrollViewer x:Name='PART_ContentHost'/>
   </Border>
+</ControlTemplate>");
+
+        /// The bar lies over the content, which so keeps its width.
+        static readonly ControlTemplate scrollLook = (ControlTemplate)Look.Parse(@"
+<ControlTemplate TargetType='ScrollViewer'>
+  <Grid>
+    <ScrollContentPresenter/>
+    <ScrollBar x:Name='PART_VerticalScrollBar' HorizontalAlignment='Right' Width='14' MinWidth='0' Foreground='{TemplateBinding Foreground}'
+        Maximum='{TemplateBinding ScrollableHeight}' ViewportSize='{TemplateBinding ViewportHeight}'
+        Value='{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}' Visibility='{TemplateBinding ComputedVerticalScrollBarVisibility}'>
+      <ScrollBar.Template><ControlTemplate TargetType='ScrollBar'>
+        <Grid Background='Transparent'>
+          <Track x:Name='PART_Track' IsDirectionReversed='True' Margin='0,6'>
+            <Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>
+            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'>
+              <Border Background='Transparent'>
+                <Border x:Name='Pill' Width='5' CornerRadius='2.5' Opacity='0.35' Background='{Binding Foreground, RelativeSource={RelativeSource AncestorType=ScrollBar}}'/>
+              </Border>
+              <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Pill' Property='Opacity' Value='0.6'/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate></ScrollBar.Template>
+    </ScrollBar>
+  </Grid>
 </ControlTemplate>");
 
         static readonly ControlTemplate sliderLook = (ControlTemplate)Look.Parse(@"

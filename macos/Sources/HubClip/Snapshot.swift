@@ -25,6 +25,8 @@
             let clips = ClipModel(clips: contents.enumerated().map {
                 Clip(id: "\($0)", content: $1.0, source: $1.1, copied: now - $1.2 * 1000, pinned: $0 == 2)
             })
+            // What a menu bar and a Dock leave of 720, 1080, 1440 and 2160 lines.
+            let screens: [(CGFloat, CGFloat)] = [(1280, 626), (1920, 986), (2560, 1326), (3840, 2046)]
             let state = PanelState()
             state.shown = true
             state.focus = "1"
@@ -34,7 +36,26 @@
                     await draw(PanelView(hub: hub, clips: clips, state: state).padding(24), "panel-\(name)", look, folder)
                     state.picked = ["0", "2"]
                     await draw(PanelView(hub: hub, clips: clips, state: state).padding(24), "picked-\(name)", look, folder)
-                    await draw(SettingsView(hub: hub, clips: clips, updates: .sample), "settings-\(name)", look, folder)
+                    await draw(SettingsView(hub: hub, clips: clips, updates: .sample, room: Room()), "settings-\(name)", look, folder)
+                    state.picked = []
+                    for (width, height) in screens {
+                        let area = CGRect(x: 0, y: 0, width: width, height: height)
+                        let room = Room()
+                        room.height = Fit.settings(in: area.size)
+                        let settings = SettingsView(hub: hub, clips: clips, updates: .sample, room: room)
+                        let size = NSHostingView(rootView: settings).fittingSize
+                        let at = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
+                        state.size = Fit.panel(in: area.size)
+                        let beside = Fit.beside(at, state.size, in: area)
+                        print("\(Int(width))x\(Int(height)): panel \(state.size), settings \(size), apart \(!at.intersects(beside))")
+                        let screen = ZStack(alignment: .topLeading) {
+                            Color(white: name == "light" ? 0.72 : 0.3)
+                            PanelView(hub: hub, clips: clips, state: state).offset(x: beside.minX, y: height - beside.maxY)
+                            settings.background(Color(nsColor: .windowBackgroundColor)).offset(x: at.minX, y: height - at.maxY)
+                        }
+                        await draw(screen.frame(width: width, height: height), "screen-\(Int(width))x\(Int(height))-\(name)", look, folder)
+                    }
+                    state.size = Fit.panel(in: CGSize(width: 1920, height: 986))
                 }
                 NSApp.terminate(nil)
             }

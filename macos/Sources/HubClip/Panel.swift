@@ -57,33 +57,52 @@ final class PanelController {
 
     func show(below icon: NSRect?) {
         preview?.cancel()
-        state.shown ? window.makeKeyAndOrderFront(nil) : open(below: icon)
+        guard state.shown else { return open(below: icon) }
+        window.level = .popUpMenu
+        window.makeKeyAndOrderFront(nil)
     }
 
-    /// Shows the panel for a moment while its look is being changed. The
+    /// Shows the panel for a moment while its look is being changed: next to the
+    /// settings and behind them, so it never covers what is being dragged. The
     /// keyboard stays with the settings.
-    func preview(below icon: NSRect?) {
-        if !state.shown { open(below: icon, takesKeyboard: false) } else if window.isKeyWindow { return }
+    func preview(beside settings: NSWindow) {
+        if state.shown, window.isKeyWindow { return }
+        let area = (settings.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let size = Fit.panel(in: area.size)
+        window.level = settings.level
+        place(Fit.beside(settings.frame, size, in: area))
+        window.order(.below, relativeTo: settings.windowNumber)
+        if !state.shown { appear() }
         preview?.cancel()
         preview = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            repeat { try? await Task.sleep(for: .seconds(2)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
             // Whoever clicked into it is using it.
             guard !Task.isCancelled, let self, !window.isKeyWindow else { return }
             close(animated: true)
         }
     }
 
-    private func open(below icon: NSRect?, takesKeyboard: Bool = true) {
-        window.layoutIfNeeded()
-        let size = window.contentView?.fittingSize ?? .zero
+    private func open(below icon: NSRect?) {
         let screen = NSScreen.screens.first { $0.frame.contains(icon?.origin ?? NSEvent.mouseLocation) } ?? NSScreen.main
         let area = screen?.visibleFrame ?? .zero
+        let size = Fit.panel(in: area.size)
         let middle = icon?.midX ?? area.midX
-        // The panel stays on screen; only its empty margin may hang over.
-        let x = min(max(middle - size.width / 2, area.minX - Self.margin + 8), area.maxX - size.width + Self.margin - 8)
-        window.setFrame(NSRect(x: x, y: area.maxY - size.height + Self.margin - 6, width: size.width, height: size.height), display: true)
+        let x = min(max(middle - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
+        window.level = .popUpMenu
+        place(NSRect(x: x, y: area.maxY - size.height - 6, width: size.width, height: size.height))
+        window.makeKeyAndOrderFront(nil)
+        appear()
+    }
+
+    /// The window is larger than the panel by an empty margin, which may hang
+    /// over the edge of the screen.
+    private func place(_ panel: NSRect) {
+        state.size = panel.size
+        window.setFrame(panel.insetBy(dx: -Self.margin, dy: -Self.margin), display: true)
+    }
+
+    private func appear() {
         state.reset()
-        if takesKeyboard { window.makeKeyAndOrderFront(nil) } else { window.orderFrontRegardless() }
         state.shown = true
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(animated: true) }
@@ -109,6 +128,7 @@ final class PanelController {
 @MainActor @Observable
 final class PanelState {
     var shown = false
+    var size = Fit.panel(in: CGSize(width: 1920, height: 986))
     var query = ""
     var filter = Filter.all
     /// Where the pointer or the arrow keys are.

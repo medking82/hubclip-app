@@ -4,6 +4,8 @@ use hubclip_core::{Event, config, follow, hub, once, screen, sync, update};
 mod linux;
 #[cfg(target_os = "linux")]
 mod share;
+#[cfg(target_os = "linux")]
+mod tray;
 
 const USAGE: &str = "usage: hubclip run | pair | status | show | new-clipboard-key | --version";
 

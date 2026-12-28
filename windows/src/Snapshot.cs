@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -46,9 +47,9 @@ namespace HubClip
                     Look.Set(dark, dark);
                     Core.State.Preferences.Transparency = transparency;
                     var panel = new Panel();
-                    var view = panel.Pose(picture, "0", chosen);
+                    var view = panel.Pose(picture, new Rect(0, 0, 400, 600), new Size(400, 560), "0", chosen);
                     panel.Content = null;
-                    var size = new Size(448, 648);
+                    var size = new Size(448, 608);
                     for (var i = 0; i < 2; i++)
                     {
                         view.Measure(size);
@@ -59,8 +60,12 @@ namespace HubClip
                     }
                     System.Windows.Documents.TextElement.SetFontFamily(view, Look.Font);
                     view.UpdateLayout();
-                    Save(Render(view, 448, 648, 2), Path.Combine(folder, name + "-" + (dark ? "dark" : "light") + ".png"));
+                    Save(Render(view, 448, 608, 2), Path.Combine(folder, name + "-" + (dark ? "dark" : "light") + ".png"));
                 }
+            foreach (var (name, width, height) in new[] { ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4k", 3840, 2160) })
+                foreach (var scale in new[] { 1, 1.5, 2 })
+                    foreach (var changing in new[] { false, true })
+                        Desktop(Path.Combine(folder, $"screen-{name}-{scale * 100}{(changing ? "-opacity" : "")}.png"), folder, picture, width, height, scale, changing);
             foreach (var dark in new[] { false, true })
                 foreach (var tv in new[] { false, true })
                     foreach (var language in new[] { "English", "Chinese" })
@@ -86,6 +91,68 @@ namespace HubClip
             Application.Current.Shutdown();
         }
 
+        /// A made-up desktop, to see how much of it HubClip takes: the panel, or
+        /// the settings with the panel beside them while opacity is changed.
+        static void Desktop(string file, string folder, BitmapSource wall, int width, int height, double scale, bool changing)
+        {
+            Look.Set(false, false);
+            Words.Speak("Chinese");
+            var all = new Size(width / scale, height / scale);
+            var area = new Rect(0, 0, all.Width, all.Height - 48);
+            var desk = new Canvas { Background = new ImageBrush(wall) { Stretch = Stretch.Fill } };
+            void Put(FrameworkElement part, Rect at)
+            {
+                (part.Width, part.Height) = (at.Width, at.Height);
+                Canvas.SetLeft(part, at.X);
+                Canvas.SetTop(part, at.Y);
+                desk.Children.Add(part);
+            }
+            Rect Middle(Size size) => new Rect(new Point((area.Width - size.Width) / 2, (area.Height - size.Height) / 2), size);
+            Put(new Border { Background = Look.Paper, Opacity = 0.8 }, new Rect(0, area.Height, area.Width, 48));
+
+            var state = Core.State;
+            state.Preferences.Transparency = 0.3;
+            (state.Tv, state.TvReachable, state.Linked) = (true, true, true);
+            (state.Version, state.Update) = ("1.0.0", "Newest");
+            Core.Pretend(state);
+            var settings = new Settings(snapshot: true);
+            var inside = (FrameworkElement)settings.Content;
+            settings.Content = null;
+            settings.Close();
+            inside.Measure(new Size(Settings.ViewWidth, double.PositiveInfinity));
+            var window = Middle(new Size(Settings.ViewWidth, Math.Min(inside.DesiredSize.Height + 31, Fit.Settings(area.Size))));
+
+            var fit = Fit.Panel(area.Size);
+            var place = changing ? new Rect(Fit.Beside(window, fit, area), fit) : Middle(fit);
+            var part = new Rect(place.X / all.Width * wall.Width, place.Y / all.Height * wall.Height, place.Width / all.Width * wall.Width, place.Height / all.Height * wall.Height);
+            var panel = new Panel();
+            var view = panel.Pose(wall, part, fit, "0");
+            panel.Content = null;
+            place.Inflate(24, 24);
+            Put(new Border { Child = view }, place);
+            if (changing)
+            {
+                var title = Look.Text(settings.Title, 12);
+                title.Margin = new Thickness(12, 0, 0, 0);
+                title.Height = 31;
+                DockPanel.SetDock(title, Dock.Top);
+                var frame = new DockPanel { Background = Look.Paper };
+                frame.Children.Add(title);
+                frame.Children.Add(inside);
+                Put(frame, window);
+            }
+            System.Windows.Documents.TextElement.SetFontFamily(desk, Look.Font);
+            for (var i = 0; i < 2; i++)
+            {
+                desk.Measure(all);
+                desk.Arrange(new Rect(all));
+                desk.UpdateLayout();
+                panel.Settle();
+                Wait(300);
+            }
+            Save(Render(desk, all.Width, all.Height, scale), file);
+        }
+
         static void Wait(int milliseconds)
         {
             var frame = new DispatcherFrame();
@@ -95,9 +162,9 @@ namespace HubClip
             Dispatcher.PushFrame(frame);
         }
 
-        static BitmapSource Render(Visual visual, int width, int height, int scale)
+        static BitmapSource Render(Visual visual, double width, double height, double scale)
         {
-            var image = new RenderTargetBitmap(width * scale, height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap((int)Math.Round(width * scale), (int)Math.Round(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             image.Render(visual);
             image.Freeze();
             return image;

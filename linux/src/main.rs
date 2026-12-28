@@ -1,6 +1,8 @@
 //! HubClip's clipboard window for GNOME. The service holds the history; this
 //! only shows it, so it can close or fail without stopping anything.
+mod fit;
 mod paste;
+mod service;
 mod settings;
 mod words;
 
@@ -25,38 +27,66 @@ thread_local!(static STARTED: Instant = Instant::now());
 
 fn main() -> glib::ExitCode {
     STARTED.with(|_| ());
-    let app = adw::Application::builder().application_id(ID).build();
+    let app = adw::Application::builder()
+        .application_id(ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
     app.connect_startup(|_| {
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("style.css"));
         add_css(&css);
     });
-    // Starting the program again reaches this one. The shortcut does so too, and
-    // closes the window in use; one behind others comes to the front. A hidden
-    // window is only finishing a paste.
-    app.connect_activate(
-        |app| match app.windows().into_iter().find(|w| w.is_visible()) {
-            Some(window) if window.is_active() => window.close(),
-            // GNOME starts the shortcut without the token that lets a program
-            // raise its window, but it does put a newly shown one in front.
-            Some(window) => {
-                window.set_visible(false);
-                window.present();
-            }
-            None => {
-                let app = app.clone();
-                let hold = app.hold();
-                glib::spawn_future_local(async move {
-                    let state = ask(Request::State).await;
-                    let language = state.as_ref().map(|s| s.preferences.language);
-                    words::speak(language.unwrap_or(Language::System));
-                    Window::open(&app, state);
-                    drop(hold);
-                });
-            }
-        },
-    );
+    // Starting the program again reaches this one, with what it was asked.
+    app.connect_command_line(|app, line| {
+        match line.arguments().get(1).and_then(|a| a.to_str()) {
+            Some("--open") => open(app, false),
+            Some("--settings") => open(app, true),
+            Some("--quit") => app.quit(),
+            _ => app.activate(),
+        }
+        glib::ExitCode::SUCCESS
+    });
+    // The shortcut comes here, and closes the window in use.
+    app.connect_activate(|app| match visible(app) {
+        Some(window) if window.is_active() => window.close(),
+        _ => open(app, false),
+    });
     app.run()
+}
+
+/// A hidden window is only finishing a paste.
+fn visible(app: &adw::Application) -> Option<gtk::Window> {
+    app.windows().into_iter().find(|w| w.is_visible())
+}
+
+/// Brings the window to the front, or makes one.
+fn open(app: &adw::Application, settings: bool) {
+    let show_settings = move |window: &gtk::Window| {
+        if settings {
+            let _ = WidgetExt::activate_action(window, "win.settings", None);
+        }
+    };
+    if let Some(window) = visible(app) {
+        // GNOME starts the shortcut without the token that lets a program
+        // raise its window, but it does put a newly shown one in front.
+        if !window.is_active() {
+            window.set_visible(false);
+            window.present();
+        }
+        return show_settings(&window);
+    }
+    let app = app.clone();
+    let hold = app.hold();
+    glib::spawn_future_local(async move {
+        let state = service::state().await;
+        let language = state.as_ref().map(|s| s.preferences.language);
+        words::speak(language.unwrap_or(Language::System));
+        Window::open(&app, state);
+        if let Some(window) = visible(&app) {
+            show_settings(&window);
+        }
+        drop(hold);
+    });
 }
 
 fn add_css(css: &gtk::CssProvider) {
@@ -227,11 +257,12 @@ impl Window {
         let toasts = adw::ToastOverlay::new();
         // Empty parts of the window move it, as a title bar would.
         toasts.set_child(Some(&gtk::WindowHandle::builder().child(&both).build()));
+        let (width, height) = fit::window();
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("HubClip")
-            .default_width(800)
-            .default_height(546)
+            .default_width(width)
+            .default_height(height)
             .content(&toasts)
             .build();
         window.add_css_class("hubclip");
@@ -288,7 +319,14 @@ impl Window {
         let me = self.clone();
         close.connect_clicked(move |_| me.window.close());
         let me = self.clone();
-        gear.connect_clicked(move |_| settings::show(&me));
+        let show_settings = gio::SimpleAction::new("settings", None);
+        show_settings.connect_activate(move |_, _| {
+            if me.window.visible_dialog().is_none() {
+                settings::show(&me);
+            }
+        });
+        self.window.add_action(&show_settings);
+        gear.set_action_name(Some("win.settings"));
         let me = self.clone();
         paste.connect_clicked(move |_| me.clone().paste());
         let me = self.clone();
@@ -733,7 +771,7 @@ fn draw_hub(side: Option<Side>, line: gdk::RGBA, c: &gtk::cairo::Context, w: f64
         let on = side == Some(owner);
         c.arc(at, h / 2.0, if on { 2.6 } else { 2.1 }, 0.0, 2.0 * PI);
         if on {
-            c.set_source_color(&gdk::RGBA::new(0.25, 0.6, 1.0, 1.0));
+            c.set_source_color(&gdk::RGBA::new(0.18, 0.76, 0.49, 1.0));
             let _ = c.fill();
         } else {
             ink(0.7);

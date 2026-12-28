@@ -4,6 +4,7 @@ struct SettingsView: View {
     let hub: HubModel
     let clips: ClipModel
     let updates: UpdateModel
+    let room: Room
     /// Shows the panel, which is what the transparency changes.
     var preview: () -> Void = {}
     @AppStorage(Preferences.updates) private var updatesAutomatically = true
@@ -15,11 +16,16 @@ struct SettingsView: View {
     @State private var canPaste = Paste.allowed
 
     var body: some View {
+        Capped(width: 480, limit: room.height) { form }
+            .fixedSize()
+    }
+
+    private var form: some View {
         Form {
             Section("Appearance") {
                 LabeledContent {
                     HStack {
-                        Slider(value: Binding { 1 - transparency } set: { transparency = 1 - $0 }, in: 0 ... 1).labelsHidden().frame(width: 180)
+                        Slider(value: Binding { 1 - transparency } set: { transparency = 1 - $0 }, in: 0 ... 1).labelsHidden().frame(width: 160)
                         NumberField(name: "Opacity", unit: "%", range: 0 ... 100, value: Binding { Int(((1 - transparency) * 100).rounded()) } set: { transparency = Double(100 - $0) / 100 })
                     }
                 } label: {
@@ -40,7 +46,7 @@ struct SettingsView: View {
                         Slider(value: Binding { keep } set: { keep = ($0 / 5).rounded() * 5 }, in: 5 ... 200) { dragging in
                             if !dragging { limit = Int(keep) }
                         }
-                        .labelsHidden().frame(width: 180)
+                        .labelsHidden().frame(width: 160)
                         NumberField(name: "Keep", unit: "items", range: 5 ... 200, value: Binding { Int(keep) } set: { keep = Double($0); limit = $0 })
                     }
                 } label: {
@@ -99,8 +105,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize()
+        .scrollBounceBehavior(.basedOnSize)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             canPaste = Paste.allowed
             clips.checkPermission()
@@ -146,7 +151,7 @@ private struct NumberField: View {
                 .frame(width: 48)
                 .focused($typing)
                 .onSubmit(apply)
-            Text(unit).foregroundStyle(.secondary).frame(width: 18, alignment: .leading)
+            Text(unit).foregroundStyle(.secondary).fixedSize().frame(minWidth: 18, alignment: .leading)
         }
         .onAppear { text = String(value) }
         .onChange(of: value) { text = String(value) }

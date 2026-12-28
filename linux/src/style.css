@@ -30,3 +30,7 @@ window.hubclip {
   background: linear-gradient(to bottom, alpha(black, 0.2), transparent);
 }
 .hubclip .forget { border-radius: 14px; margin: 4px; }
+.number { margin: 0 8px 8px; }
+.typed { border-radius: 17px; }
+.words { margin: 10px 12px 4px; }
+.words .subtitle { opacity: 0.55; font-size: 0.82em; }
