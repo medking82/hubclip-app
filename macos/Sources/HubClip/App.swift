@@ -1,0 +1,77 @@
+import AppKit
+import SwiftUI
+
+@main
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let hub = HubModel()
+    private let clips = ClipModel()
+    private var item: NSStatusItem?
+    private var panel: PanelController?
+    private var hotKey: HotKey?
+    private var settings: NSWindow?
+
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_: Notification) {
+        Preferences.registerDefaults()
+        #if DEBUG
+            // Must not take the running app's place on the link.
+            if Snapshot.runIfAsked(hub: hub) { return }
+        #endif
+        clips.start()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.target = self
+        item.button?.action = #selector(clicked)
+        item.button?.sendAction(on: [.leftMouseDown, .rightMouseUp])
+        item.button?.setAccessibilityLabel("HubClip")
+        self.item = item
+        drawIcon()
+        panel = PanelController(hub: hub, clips: clips) { [weak self] in self?.showSettings() }
+        hotKey = HotKey { [weak self] in self?.togglePanel() }
+    }
+
+    /// Redraws the icon each time the hub moves.
+    private func drawIcon() {
+        withObservationTracking {
+            item?.button?.image = HubIcon.menuBar(hub.side)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.drawIcon() }
+        }
+    }
+
+    @objc private func clicked() {
+        guard NSApp.currentEvent?.type == .rightMouseUp else { return togglePanel() }
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(showSettings), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Quit HubClip"), action: #selector(NSApplication.terminate), keyEquivalent: "")
+        item?.menu = menu
+        item?.button?.performClick(nil)
+        item?.menu = nil
+    }
+
+    private func togglePanel() {
+        let icon = item?.button.flatMap { button in button.window?.convertToScreen(button.convert(button.bounds, to: nil)) }
+        panel?.toggle(below: icon)
+    }
+
+    @objc private func showSettings() {
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips)))
+            window.title = String(localized: "HubClip Settings")
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settings = window
+        }
+        NSApp.activate()
+        settings?.makeKeyAndOrderFront(nil)
+    }
+}

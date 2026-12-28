@@ -1,0 +1,14 @@
+import Foundation
+
+enum Preferences {
+    /// 0 is solid, 1 has no tint at all.
+    static let transparency = "transparency"
+    static let limit = "clipboardLimit"
+    static let skipsPrivate = "skipsPrivateContent"
+
+    static func registerDefaults() {
+        UserDefaults.standard.register(defaults: [transparency: 0.3, limit: 200, skipsPrivate: true])
+    }
+}
+
+let thisMac = Host.current().localizedName ?? "Mac"

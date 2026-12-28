@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HubClip
+Comment=Clipboard history shared between your computers
+Comment[zh_CN]=在你的电脑之间共享的剪贴板历史
+Exec=@HOME@/.local/bin/hubclip-window
+Icon=com.medking82.HubClip
+Categories=Utility;GTK;
+StartupNotify=true

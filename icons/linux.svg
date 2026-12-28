@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfaf8"/><stop offset="1" stop-color="#dcdfe3"/></linearGradient>
+  </defs>
+  <!-- GNOME tiles stand on a solid lower edge instead of a soft shadow. -->
+  <rect x="12" y="14" width="104" height="106" rx="24" fill="#aab1ba"/>
+  <rect x="12" y="10" width="104" height="106" rx="24" fill="url(#b)"/>
+  <g transform="translate(64 63) scale(.132) translate(-512 -503)">
+  <rect x="292" y="262" width="440" height="150" rx="75" fill="#b4bcc6"/>
+  <rect x="246" y="344" width="532" height="180" rx="90" fill="#7d8896"/>
+  <rect x="196" y="448" width="632" height="296" rx="148" fill="#1f2730"/>
+  <circle cx="400" cy="596" r="62" fill="#3f9bff"/>
+  <circle cx="624" cy="596" r="50" fill="none" stroke="#a9b3bf" stroke-width="20"/>
+  </g>
+</svg>

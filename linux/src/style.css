@@ -1,0 +1,31 @@
+/* Drawn for a plain face, whatever the desktop uses. */
+window.hubclip {
+  border-radius: 28px;
+  font-family: "Adwaita Sans", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+.hubclip .side { background: alpha(currentColor, 0.045); padding: 10px; }
+.hubclip .side list { background: none; }
+.hubclip .side row {
+  border-radius: 18px; padding: 10px 14px; margin: 1px 0;
+  transition: background 160ms ease-out, transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.hubclip .side row:selected { background: alpha(currentColor, 0.12); color: inherit; }
+.hubclip .side row:active { transform: scale(0.975); }
+.hubclip .detail { padding: 10px 24px 22px; }
+.hubclip .detail > button { margin-right: -14px; }
+.hubclip .preview { border-radius: 16px; }
+.hubclip .body { font-size: 1.08em; }
+.hubclip button.pill {
+  padding: 8px 20px;
+  transition: background 160ms ease-out, transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.hubclip button:active { transform: scale(0.95); }
+.hubclip .meta { opacity: 0.72; font-size: 0.88em; }
+.hubclip entry.search { border-radius: 18px; min-height: 36px; }
+.hubclip.still row, .hubclip.still button.pill { transition: none; }
+.hubclip.still row:active, .hubclip.still button:active { transform: none; }
+.hubclip .small { border-radius: 10px; background: alpha(currentColor, 0.08); }
+/* A soft edge where the list runs under the search field. */
+.hubclip .side undershoot.top {
+  background: linear-gradient(to bottom, alpha(black, 0.2), transparent);
+}

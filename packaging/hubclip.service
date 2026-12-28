@@ -1,0 +1,14 @@
+[Unit]
+Description=HubClip: TV input follows the USB hub button, clipboard shared
+# The clipboard belongs to the desktop session.
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/hubclip run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

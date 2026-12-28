@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfaf8"/><stop offset="1" stop-color="#dcdfe3"/></linearGradient>
+  </defs>
+  <!-- Fills the square, with an edge that shows on a light taskbar. -->
+  <rect x="5" y="5" width="246" height="246" rx="54" fill="url(#b)" stroke="#c3c9d1" stroke-width="2"/>
+  <g transform="translate(128 128) scale(.31) translate(-512 -503)">
+  <rect x="292" y="262" width="440" height="150" rx="75" fill="#b4bcc6"/>
+  <rect x="246" y="344" width="532" height="180" rx="90" fill="#7d8896"/>
+  <rect x="196" y="448" width="632" height="296" rx="148" fill="#1f2730"/>
+  <circle cx="400" cy="596" r="62" fill="#3f9bff"/>
+  <circle cx="624" cy="596" r="50" fill="none" stroke="#a9b3bf" stroke-width="20"/>
+  </g>
+</svg>
