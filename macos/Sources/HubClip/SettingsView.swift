@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     let hub: HubModel
     let clips: ClipModel
+    let updates: UpdateModel
+    @AppStorage(Preferences.updates) private var updatesAutomatically = true
+    @State private var opensAtLogin = LoginItem.enabled
     @AppStorage(Preferences.transparency) private var transparency = 0.3
     @AppStorage(Preferences.limit) private var limit = 200
     @AppStorage(Preferences.skipsPrivate) private var skipsPrivate = true
@@ -51,15 +54,40 @@ struct SettingsView: View {
                     permission("Pasting for you", canPasteHint, "Privacy_Accessibility")
                 }
             }
-            Section("TV") {
-                LabeledContent {
-                    Button("Pair Again") { hub.pairTelevision() }.disabled(hub.busy)
-                } label: {
-                    Text("LG TV")
-                    switch hub.television {
-                    case .connecting: Text("Connecting")
-                    case .connected: Text("Connected")
-                    case let .unreachable(reason): Text(verbatim: reason)
+            if hub.follows {
+                Section("TV") {
+                    LabeledContent {
+                        Button("Pair Again") { hub.pairTelevision() }.disabled(hub.busy)
+                    } label: {
+                        Text("LG TV")
+                        switch hub.television {
+                        case .connecting: Text("Connecting")
+                        case .connected: Text("Connected")
+                        case let .unreachable(reason): Text(verbatim: reason)
+                        }
+                    }
+                }
+            }
+            if updates.supported || !LoginItem.hasService {
+                Section("HubClip") {
+                    if !LoginItem.hasService {
+                        Toggle("Open at login", isOn: $opensAtLogin)
+                            .onChange(of: opensAtLogin) { _, on in
+                                LoginItem.enabled = on
+                                opensAtLogin = LoginItem.enabled
+                            }
+                    }
+                    if updates.supported {
+                        Toggle(isOn: $updatesAutomatically) {
+                            Text("Update automatically")
+                            Text("Installs new versions while you are not using HubClip.")
+                        }
+                        LabeledContent {
+                            Button("Check Now") { updates.look() }
+                        } label: {
+                            Text("Version")
+                            Text(verbatim: updates.words)
+                        }
                     }
                 }
             }

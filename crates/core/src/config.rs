@@ -14,6 +14,7 @@ use std::{env, fs};
 pub struct Config {
     #[serde(default)]
     pub hub: Model,
+    #[serde(default)]
     pub tv: TvConfig,
     #[serde(default)]
     pub clipboard: ClipboardConfig,
@@ -49,6 +50,17 @@ pub struct TvConfig {
     pub hdmi: u8,
 }
 
+/// Without a TV in the settings that part stays off.
+impl Default for TvConfig {
+    fn default() -> Self {
+        TvConfig {
+            enabled: false,
+            host: String::new(),
+            hdmi: 1,
+        }
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -59,7 +71,12 @@ pub(crate) fn dir() -> Result<PathBuf> {
 
 pub fn load() -> Result<Config> {
     let path = dir()?.join("config.toml");
-    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        // The clipboard works without any settings.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
     parse(&text).with_context(|| format!("in {}", path.display()))
 }
 
@@ -169,6 +186,7 @@ mod tests {
     fn checks_settings() {
         let c = parse("[tv]\nhost = \"tv.local\"\nhdmi = 2").unwrap();
         assert!(c.tv.enabled && c.tv.hdmi == 2 && c.hub == Model::default());
+        assert!(!parse("").unwrap().tv.enabled);
         assert!(parse("[tv]\nhost = \"tv.local\"\nhdmi = 5").is_err());
         assert!(parse("[tv]\nhost = \"tv.local\"\nhdmi = 1\nhdim = 2").is_err());
     }

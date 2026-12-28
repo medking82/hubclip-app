@@ -23,16 +23,39 @@
 
 ## 安装
 
-目前没有现成的安装包，需要自己编译。先装好 [Rust](https://rustup.rs)。Mac 还需要 Xcode；Ubuntu 需要 Docker，或者 `libgtk-4-dev` 和 `libadwaita-1-dev` 这两个软件包。
+在 [Releases](https://github.com/medking82/hubclip-app/releases/latest) 下载最新版。装好以后它会自己更新，不想要可以在设置里关掉。
 
-1. 在每台电脑上下载代码：
+### Ubuntu
+
+1. 下载 `HubClip-x86_64.AppImage`，允许它运行，然后打开：
 
    ```bash
-   git clone https://github.com/medking82/hubclip-app.git
-   cd hubclip-app
+   chmod +x HubClip-x86_64.AppImage
+   ./HubClip-x86_64.AppImage
    ```
 
-2. 新建 `~/.config/hubclip/config.toml`：
+2. 打开后就装好了，不需要密码，以后登录时会自动启动。下载的文件可以删掉。
+
+需要 Ubuntu 24.04 或更新的版本，或者带有 GTK 4.14 和 libadwaita 1.5 的其他 GNOME 桌面。想卸载，就在运行 AppImage 时加上 `uninstall`，设置和历史会保留。
+
+### Mac（Apple 芯片）
+
+1. 打开 `HubClip-arm64.dmg`，把 HubClip 拖进“应用程序”。
+2. 打开 HubClip。HubClip 没有在 Apple 登记，所以 macOS 会提示无法验证，请点“完成”。
+3. 打开“系统设置”里的“隐私与安全性”，往下找到关于 HubClip 的那一行，点“仍要打开”并确认。只需要做这一次。
+4. 在 HubClip 的设置里打开“登录时打开”。
+
+想卸载，先退出 HubClip，再把它移到废纸篓。
+
+## 设置
+
+什么都不设置，HubClip 会在每台电脑上各自保存剪贴板历史。其他功能写在 `~/.config/hubclip/config.toml` 里，这个文件需要自己新建。改完要重启 HubClip。
+
+下面的命令按 Ubuntu 写，程序在 `~/.local/bin/hubclip`。Mac 上的程序是 `/Applications/HubClip.app/Contents/MacOS/hubclip-command`。
+
+### 让电视跟着按钮切换
+
+1. 在每台电脑上写：
 
    ```toml
    [tv]
@@ -40,23 +63,11 @@
    hdmi = 2            # 这台电脑接在电视的哪个 HDMI 口
    ```
 
-   没有电视的话，在 `hdmi` 下面加一行 `enabled = false`。
-
-3. 如果是 Mac，先在“终端”里运行一次 `macos/create-signing-identity.sh`。它会在你的 Mac 上生成一张 HubClip 专用的签名证书，这样更新后不用重新授权。
-
-4. 编译并安装，以后登录时会自动启动：
+2. 配对，并在电视上选“允许”：
 
    ```bash
-   packaging/install.sh
+   hubclip pair
    ```
-
-5. 有电视的话，在每台电脑上配对，并在电视上选“允许”：
-
-   ```bash
-   ~/.local/bin/hubclip pair
-   ```
-
-运行 `packaging/uninstall.sh` 可以卸载，设置和历史会保留。
 
 ### 共用剪贴板
 
@@ -92,10 +103,14 @@
 
 ## 隐私
 
-- HubClip 没有账号，没有服务器，也不收集使用数据。它只和你的电视、你的另一台电脑通信。
+- HubClip 没有账号，没有服务器，也不收集使用数据。它只和你的电视、你的另一台电脑通信，检查新版本时会连接 GitHub。
 - 两台电脑之间传输的内容是加密的，只有持有你密钥的电脑才能加入。
 - **存在硬盘上的历史没有加密。** 文件只有你自己的系统账号能读取。
 - 密码管理器标记为私密的内容不会记录。从其他地方复制的密码，会和普通文字一样被记录。
+
+## 更新
+
+HubClip 启动一分钟后检查一次新版本，之后每六小时检查一次。只有带 HubClip 签名的版本才会安装，而且会等到窗口关闭、Hub 一分钟内没有动静时才装。设置、历史和权限都会保留。
 
 ## 已知限制
 
@@ -104,6 +119,18 @@
 - 在 Ubuntu 上，登录之后按钮才会带动电视。
 - 在 Ubuntu 的终端里可能粘贴不进去，因为终端通常用 Ctrl+Shift+V 粘贴。
 - 电视或另一台电脑关着时，画面不会切换。
+
+## 自己编译
+
+先装好 [Rust](https://rustup.rs)。Mac 还需要 Xcode，并先在“终端”里运行一次 `macos/create-signing-identity.sh`，这样重新安装后不用再授权。Ubuntu 需要 Docker，或者 `libgtk-4-dev` 和 `libadwaita-1-dev` 这两个软件包。
+
+```bash
+git clone https://github.com/medking82/hubclip-app.git
+cd hubclip-app
+packaging/install.sh
+```
+
+运行 `packaging/uninstall.sh` 可以卸载。自己编译的版本不会自动更新。
 
 ## 参与
 

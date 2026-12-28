@@ -5,9 +5,10 @@ enum Preferences {
     static let transparency = "transparency"
     static let limit = "clipboardLimit"
     static let skipsPrivate = "skipsPrivateContent"
+    static let updates = "updatesAutomatically"
 
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: [transparency: 0.3, limit: 200, skipsPrivate: true])
+        UserDefaults.standard.register(defaults: [transparency: 0.3, limit: 200, skipsPrivate: true, updates: true])
     }
 }
 

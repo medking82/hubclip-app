@@ -3,6 +3,7 @@
 //! One JSON line asks, one answers, over a socket only this user can open.
 use crate::clipboard::Entry;
 use crate::detector::Side;
+use crate::update;
 use anyhow::{Context, Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -24,6 +25,8 @@ pub enum Request {
     Prefer(Preferences),
     /// Answers once the TV has.
     ShowOnTv,
+    /// Looks for a new version now and installs it.
+    Update,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -35,6 +38,8 @@ pub struct Preferences {
     pub transparency: f64,
     /// Leaves out what password managers mark as secret.
     pub skips_private: bool,
+    /// Looks for new versions and installs them.
+    pub updates: bool,
 }
 
 /// What the window is written in.
@@ -52,6 +57,7 @@ impl Default for Preferences {
             language: Language::System,
             transparency: 0.0,
             skips_private: true,
+            updates: true,
         }
     }
 }
@@ -64,6 +70,10 @@ impl Preferences {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub entries: Vec<Entry>,
@@ -73,9 +83,18 @@ pub struct State {
     pub name: String,
     pub side: Option<Side>,
     pub tv_reachable: Option<bool>,
+    /// Whether a TV is set up to follow the hub.
+    #[serde(default = "yes")]
+    pub follows: bool,
     /// None if no other computer is linked.
     pub linked: Option<bool>,
     pub preferences: Preferences,
+    /// The service's version.
+    #[serde(default)]
+    pub version: String,
+    /// None if this copy does not update itself.
+    #[serde(default)]
+    pub update: Option<update::Status>,
 }
 
 pub fn socket() -> Result<PathBuf> {
@@ -141,8 +160,11 @@ mod tests {
                     name: "PC".into(),
                     side: Some(Side::Here),
                     tv_reachable: Some(true),
+                    follows: true,
                     linked: None,
                     preferences: p.within_bounds(),
+                    version: String::new(),
+                    update: None,
                 }),
                 _ => bail!("the TV is off"),
             })

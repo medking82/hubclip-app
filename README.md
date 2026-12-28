@@ -23,16 +23,39 @@ You can use the clipboard without a TV, and the TV without the clipboard.
 
 ## Install
 
-There is no ready-made download yet, so you build it. You need [Rust](https://rustup.rs). On a Mac you also need Xcode. On Ubuntu you need either Docker or the packages `libgtk-4-dev` and `libadwaita-1-dev`.
+Download the newest version from [Releases](https://github.com/medking82/hubclip-app/releases/latest). It updates itself afterwards; you can turn that off in the settings.
 
-1. On each computer, get the code:
+### Ubuntu
+
+1. Download `HubClip-x86_64.AppImage`, allow it to run and open it:
 
    ```bash
-   git clone https://github.com/medking82/hubclip-app.git
-   cd hubclip-app
+   chmod +x HubClip-x86_64.AppImage
+   ./HubClip-x86_64.AppImage
    ```
 
-2. Create `~/.config/hubclip/config.toml`:
+2. That installs HubClip for you, without a password, and starts it whenever you log in. You can delete the download.
+
+It needs Ubuntu 24.04 or later, or another GNOME desktop with GTK 4.14 and libadwaita 1.5. To remove it, run the AppImage with `uninstall`. Your settings and history stay.
+
+### Mac with Apple silicon
+
+1. Open `HubClip-arm64.dmg` and drag HubClip into Applications.
+2. Open HubClip. macOS says that it cannot check the app, because HubClip is not registered with Apple. Choose Done.
+3. Open System Settings, then Privacy & Security. Scroll down to the line about HubClip, choose Open Anyway and confirm. You do this only once.
+4. In HubClip's settings, turn on Open at login.
+
+To remove it, quit HubClip and move it to the Trash.
+
+## Set up
+
+Without any settings HubClip keeps a clipboard history on each computer. The rest goes into `~/.config/hubclip/config.toml`, a file you create. Restart HubClip after changing it.
+
+The commands below are written for Ubuntu, where the program is `~/.local/bin/hubclip`. On a Mac it is `/Applications/HubClip.app/Contents/MacOS/hubclip-command`.
+
+### Let the TV follow the button
+
+1. Do this on each computer:
 
    ```toml
    [tv]
@@ -40,23 +63,11 @@ There is no ready-made download yet, so you build it. You need [Rust](https://ru
    hdmi = 2            # the input this computer is plugged into
    ```
 
-   Without a TV, add `enabled = false` below `hdmi`.
-
-3. On a Mac, run `macos/create-signing-identity.sh` once, in Terminal. It makes a signing certificate for HubClip on your Mac, so macOS keeps your permissions when you update.
-
-4. Build and install. HubClip then starts whenever you log in:
+2. Pair, and choose Allow on the TV:
 
    ```bash
-   packaging/install.sh
+   hubclip pair
    ```
-
-5. With a TV, pair each computer and choose Allow on the TV:
-
-   ```bash
-   ~/.local/bin/hubclip pair
-   ```
-
-`packaging/uninstall.sh` removes the program and keeps your settings and history.
 
 ### Share the clipboard
 
@@ -92,10 +103,14 @@ Without the paste permission HubClip only copies, and you press the paste shortc
 
 ## Privacy
 
-- HubClip has no account, no server and no usage statistics. It talks only to your TV and your other computer.
+- HubClip has no account, no server and no usage statistics. It talks only to your TV and your other computer, and to GitHub when it looks for a new version.
 - What travels between the computers is encrypted, and only a computer with your key can join.
 - **The history on disk is not encrypted.** Its files can be read only by your own account.
 - Copies that a password manager marks as private are not recorded. A password copied from anywhere else is recorded like any text.
+
+## Updates
+
+HubClip looks for a new version a minute after it starts and then every six hours. It installs one only if it carries HubClip's signature, and waits until its window is closed and the hub has been left alone for a minute. Settings, history and permissions stay.
 
 ## Known limits
 
@@ -104,6 +119,18 @@ Without the paste permission HubClip only copies, and you press the paste shortc
 - On Ubuntu the button works only after you have logged in.
 - On Ubuntu, pasting into a terminal may not work, because terminals usually paste with Ctrl+Shift+V.
 - If the TV or the other computer is off, the picture stays as it is.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs). On a Mac you also need Xcode; run `macos/create-signing-identity.sh` once, in Terminal, so that macOS keeps your permissions when you install again. On Ubuntu you need either Docker or the packages `libgtk-4-dev` and `libadwaita-1-dev`.
+
+```bash
+git clone https://github.com/medking82/hubclip-app.git
+cd hubclip-app
+packaging/install.sh
+```
+
+`packaging/uninstall.sh` removes it again. A copy you built does not update itself.
 
 ## Taking part
 

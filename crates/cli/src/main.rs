@@ -1,15 +1,19 @@
 use anyhow::{Result, bail};
-use hubclip_core::{Event, config, follow, hub, screen, sync};
+use hubclip_core::{Event, config, follow, hub, screen, sync, update};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
 mod share;
 
-const USAGE: &str = "usage: hubclip run | pair | status | show | new-clipboard-key";
+const USAGE: &str = "usage: hubclip run | pair | status | show | new-clipboard-key | --version";
 
 fn main() -> Result<()> {
     let command = std::env::args().nth(1).unwrap_or_default();
     let c = match command.as_str() {
+        "--version" => {
+            println!("{}", update::VERSION);
+            return Ok(());
+        }
         "run" | "pair" | "status" | "show" => config::load()?,
         "new-clipboard-key" => {
             let path = config::save_clipboard_key(&sync::new_key()?)?;

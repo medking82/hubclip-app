@@ -8,6 +8,7 @@ pub mod local;
 pub mod screen;
 pub mod sync;
 pub mod tv;
+pub mod update;
 
 use detector::Side;
 use std::fmt;

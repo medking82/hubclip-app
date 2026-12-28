@@ -34,7 +34,7 @@
                     await draw(PanelView(hub: hub, clips: clips, state: state).padding(24), "panel-\(name)", look, folder)
                     state.picked = ["0", "2"]
                     await draw(PanelView(hub: hub, clips: clips, state: state).padding(24), "picked-\(name)", look, folder)
-                    await draw(SettingsView(hub: hub, clips: clips), "settings-\(name)", look, folder)
+                    await draw(SettingsView(hub: hub, clips: clips, updates: .sample), "settings-\(name)", look, folder)
                 }
                 NSApp.terminate(nil)
             }
