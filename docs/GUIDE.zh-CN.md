@@ -30,9 +30,9 @@
 
 Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登录时打开”。Ubuntu 会自动这样做，不想要就在设置里关掉“登录时打开”。Windows 在安装时选择，以后也能在设置里改。
 
-![Mac 上的 HubClip，浅色和深色](images/mac-zh.png)
+![Mac 上的 HubClip，浅色和深色](images/mac-zh.webp)
 
-![Ubuntu 上的 HubClip，浅色和深色](images/ubuntu-zh.png)
+![Ubuntu 上的 HubClip，浅色和深色](images/ubuntu-zh.webp)
 
 ## 用设置向导设置
 
