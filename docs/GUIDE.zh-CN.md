@@ -210,6 +210,6 @@ HubClip 的 Windows 安装程序还没有签名，所以 Windows 不知道它是
 |---|---|
 | Mac | Apple 芯片，macOS 14 及以上。只在 macOS 27.3 上试过。 |
 | Linux | Ubuntu 24.04 及以上。只在 26.04 上试过。其他 GNOME 桌面需要 GTK 4.14 和 libadwaita 1.5。 |
-| Windows | 测试版。64 位 Windows 11，在两台电脑上试过，其中一台接了 Hub 和电视，并连着一台 Mac。切走后几秒内又切回来，只做过模拟测试。 |
+| Windows | 测试版。64 位 Windows 11，在两台电脑上试过，其中一台接了 Hub 和电视，并连着一台 Mac。切走后几秒内又切回来的问题，0.4.0 已修好，在 Windows 电脑上模拟按 Hub 测试通过。两台电脑的 HubClip 没有互相连上时，只停大约 2 秒就切回来，电视仍可能留在另一台。 |
 | Hub | 只在 UGREEN CM691 上试过。切换方式相同的其他 Hub 也许能用，要在设置文件里填写型号信息，见[开发文档](DEVELOPING.md#other-hubs)（英文）。 |
 | 电视 | 使用 webOS 的 LG 电视，只试过一台 2025 年的 OLED。其他电视还不支持。 |

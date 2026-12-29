@@ -95,7 +95,7 @@ The table follows each project's own page as of November 2026. "Not stated" does
 | Hub | UGREEN CM691 | CM691 |
 | TV | LG TVs with webOS | One OLED from 2025 |
 
-Two things have not been tried in real use on Windows yet: going away and back within a few seconds, which has only been simulated, and starting by itself after a login.
+On Windows, switching away and back within a few seconds used to leave the TV behind. This is fixed in 0.4.0, and the fix passed a test with simulated hub presses on a Windows computer. If the two computers are not connected in HubClip, the TV may still stay behind when you come back after about 2 seconds. Starting by itself after a login has not been tried on Windows yet.
 
 Without such a hub or TV, you can still use the clipboard.
 

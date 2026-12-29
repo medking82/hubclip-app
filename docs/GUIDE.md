@@ -210,6 +210,6 @@ HubClip's Windows installer is not signed yet, so Windows does not know who made
 |---|---|
 | Mac | Apple silicon, macOS 14 or later. Tried only on macOS 27.3. |
 | Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. |
-| Windows | Beta. 64-bit Windows 11, tried on two computers, one of them with a hub, a TV and a Mac beside it. Going away and back within a few seconds has only been simulated. |
+| Windows | Beta. 64-bit Windows 11, tried on two computers, one of them with a hub, a TV and a Mac beside it. Going away and back within a few seconds works since 0.4.0, tested with simulated hub presses on a Windows computer. If the two computers are not connected in HubClip, the TV may still stay behind when you come back after about 2 seconds. |
 | Hub | Tried only with the UGREEN CM691. Another hub that switches the same way may work once its model is described in the settings file; see [Other hubs](DEVELOPING.md#other-hubs). |
 | TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs do not work yet. |
