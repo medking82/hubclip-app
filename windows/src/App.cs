@@ -7,6 +7,7 @@ using System.Windows.Interop;
 
 [assembly: AssemblyTitle("HubClip")]
 [assembly: AssemblyProduct("HubClip")]
+[assembly: AssemblyCopyright("© 2026 medking82. GPL-3.0-only.")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace HubClip

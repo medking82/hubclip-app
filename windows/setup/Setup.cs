@@ -13,6 +13,7 @@ using static HubClip.Words;
 
 [assembly: AssemblyTitle("HubClip Setup")]
 [assembly: AssemblyProduct("HubClip")]
+[assembly: AssemblyCopyright("© 2026 medking82. GPL-3.0-only.")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace HubClip
@@ -22,6 +23,7 @@ namespace HubClip
         const string App = "HubClip.exe";
         const string Dll = "hubclip_core_windows.dll";
         const string Installer = "HubClipSetup.exe";
+        static readonly string[] Carried = { App, Dll, "LICENSE.txt", "THIRD-PARTY.txt" };
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HubClip";
         static string Folder => WindowsInstall.ProgramFolder;
         static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HubClip.lnk");
@@ -74,7 +76,7 @@ namespace HubClip
                 }
                 WindowsInstall.StartAtLogin(false, null);
                 File.Delete(Shortcut);
-                foreach (var file in new[] { App, Dll, Installer }) Retry(() => File.Delete(Path.Combine(Folder, file)));
+                foreach (var file in Carried.Append(Installer)) Retry(() => File.Delete(Path.Combine(Folder, file)));
                 if (Directory.Exists(Folder) && !Directory.EnumerateFileSystemEntries(Folder).Any()) Directory.Delete(Folder);
                 Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
             }, ref ran);
@@ -144,11 +146,11 @@ namespace HubClip
             Directory.CreateDirectory(Folder);
             var stage = Directory.CreateDirectory(Path.Combine(Folder, Guid.NewGuid().ToString("N"))).FullName;
             var backup = Directory.CreateDirectory(Path.Combine(stage, "old")).FullName;
-            var files = new[] { App, Dll, Installer };
+            var files = Carried.Append(Installer).ToArray();
             var keepBackup = false;
             try
             {
-                foreach (var file in new[] { App, Dll })
+                foreach (var file in Carried)
                 {
                     using (var resource = typeof(Setup).Assembly.GetManifestResourceStream(file))
                     using (var output = File.Create(Path.Combine(stage, file))) resource.CopyTo(output);

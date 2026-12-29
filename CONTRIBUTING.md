@@ -2,7 +2,7 @@
 
 Reports and ideas are welcome: please open an issue. Leave out keys, addresses and anything private from logs and screenshots.
 
-**Please open an issue before you write code.** HubClip is published under GPL-3.0, and its owner wants to stay able to offer it under other terms too. That is only possible for code whose authors have agreed to it. Code from others will therefore be merged only after a written agreement about its licence, and that agreement does not exist yet.
+**Please open an issue before you write code.** HubClip, including its Mac, Ubuntu and Windows parts, is published under the GNU General Public License, version 3 only (`GPL-3.0-only`), and its owner wants to stay able to offer it under other terms too. That is only possible for code whose authors have agreed to it. Code from others will therefore be merged only after a written agreement about its licence, and that agreement does not exist yet.
 
 For the owner, before accepting outside code:
 
@@ -13,7 +13,7 @@ For the owner, before accepting outside code:
 
 欢迎反馈问题和想法，请开 Issue。日志和截图里请去掉密钥、地址和其他私人内容。
 
-**写代码之前请先开 Issue。** HubClip 以 GPL-3.0 发布，作者希望保留以其他条款另外授权的可能，而这需要每位代码作者同意。因此，外部代码要先签好书面的授权约定才会合并，目前这份约定还没有准备好。
+**写代码之前请先开 Issue。** HubClip（包括 Mac、Ubuntu 和 Windows 的部分）只以 GNU 通用公共许可证第 3 版发布（`GPL-3.0-only`），作者希望保留以其他条款另外授权的可能，而这需要每位代码作者同意。因此，外部代码要先签好书面的授权约定才会合并，目前这份约定还没有准备好。
 
 作者接受外部代码之前：
 

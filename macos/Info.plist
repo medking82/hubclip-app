@@ -23,6 +23,8 @@
 		<string>en</string>
 		<string>zh-Hans</string>
 	</array>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 medking82. GPL-3.0-only.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>

@@ -26,6 +26,7 @@ mkdir -p "$folder" ../dist
 cp -R build/HubClip.app "$folder"
 ln -s /Applications "$folder/Applications"
 cp ../LICENSE "$folder/LICENSE.txt"
+cp ../THIRD-PARTY.txt "$folder"
 rm -f ../dist/HubClip-arm64.dmg
 hdiutil create -quiet -volname HubClip -srcfolder "$folder" -format ULFO ../dist/HubClip-arm64.dmg
 echo dist/HubClip-arm64.dmg

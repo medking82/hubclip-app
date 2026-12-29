@@ -31,6 +31,8 @@ xcrun vtool -set-build-version macos "$MACOSX_DEPLOYMENT_TARGET" "$(xcrun --sdk 
 	-output "$app/Contents/MacOS/HubClip" "$(swift build -c release --show-bin-path)/HubClip" 2>/dev/null
 xcrun strip -rSTx "$app/Contents/MacOS/HubClip" 2>/dev/null
 cp -R Resources "$app/Contents/Resources"
+cp ../LICENSE "$app/Contents/Resources/LICENSE.txt"
+cp ../THIRD-PARTY.txt "$app/Contents/Resources"
 icons=build/icon.iconset # icon.png is icon.svg drawn at full size.
 rm -rf "$icons"
 mkdir -p "$icons"

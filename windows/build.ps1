@@ -41,6 +41,7 @@ Copy-Item (Join-Path $target 'release\hubclip_core_windows.dll') $out
     "/out:$out\HubClipSetup.exe" "/win32icon:$root\icons\windows.ico" "/win32manifest:$PSScriptRoot\app.manifest" `
     $references "/r:$net\Microsoft.CSharp.dll" "/resource:$out\HubClip.exe,HubClip.exe" `
     "/resource:$out\hubclip_core_windows.dll,hubclip_core_windows.dll" `
+    "/resource:$root\LICENSE,LICENSE.txt" "/resource:$root\THIRD-PARTY.txt,THIRD-PARTY.txt" `
     "$PSScriptRoot\setup\Setup.cs" "$PSScriptRoot\src\WindowsInstall.cs" "$PSScriptRoot\src\Words.cs" "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'Setup did not build.' }
 if ($Release) {

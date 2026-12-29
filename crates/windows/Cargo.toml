@@ -4,6 +4,7 @@ description = "HubClip's core and the Windows clipboard, for the app in `windows
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 name = "hubclip_core_windows"

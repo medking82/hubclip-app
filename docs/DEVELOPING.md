@@ -20,6 +20,10 @@ packaging/install.sh
 
 `packaging/uninstall.sh` removes it again. A copy you built does not update itself. On Windows, install Rust and the Visual Studio Build Tools and run `windows\build.ps1`; the setup program is then in `windows\build`.
 
+## Licences
+
+HubClip is `GPL-3.0-only`. `THIRD-PARTY.txt` lists what else is in the packages, with every licence text, and all three packages carry it with `LICENSE`. After changing a dependency or updating Rust, run `packaging/notices.py`, which needs Python 3.11 and the `rust-docs` component. A release build stops if the list lacks a dependency or was made with another version of Rust.
+
 ## Other hubs
 
 HubClip knows a hub by its USB numbers. These are the UGREEN CM691's; another hub that also leaves a data-link device on the computer it does not serve can be described in `~/.config/hubclip/config.toml` in the same way. This has not been tried with another hub.
