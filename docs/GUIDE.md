@@ -30,9 +30,9 @@ After each login or restart the history on that computer starts empty, apart fro
 
 To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself; to stop that, turn off Open at Login in its settings. On Windows you choose when you install it, and can change it in the settings.
 
-![HubClip on a Mac, in light and dark](images/mac-en.png)
+![HubClip on a Mac, in light and dark](images/mac-en.webp)
 
-![HubClip on Ubuntu, in light and dark](images/ubuntu-en.png)
+![HubClip on Ubuntu, in light and dark](images/ubuntu-en.webp)
 
 ## Set up with the wizard
 
