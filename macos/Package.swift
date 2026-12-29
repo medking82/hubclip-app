@@ -14,6 +14,7 @@ let package = Package(
             linkerSettings: ["CoreFoundation", "IOKit", "Security"].map { .linkedFramework($0) }
         ),
         .executableTarget(name: "HubClip", dependencies: ["HubClipCore"]),
+        .testTarget(name: "HubClipTests", dependencies: ["HubClip"]),
     ],
     swiftLanguageModes: [.v6]
 )

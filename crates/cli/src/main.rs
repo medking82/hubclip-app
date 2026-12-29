@@ -1,5 +1,6 @@
 use anyhow::{Result, bail, ensure};
-use hubclip_core::{Event, config, follow, hub, once, screen, sync, update};
+use hubclip_core::{Event, config, follow, hub, live::Live, once, screen, sync, update};
+use std::sync::Arc;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -16,7 +17,14 @@ fn main() -> Result<()> {
             println!("{}", update::VERSION);
             return Ok(());
         }
-        "run" | "pair" | "status" | "show" => config::load()?,
+        "run" => {
+            let dir = config::dir()?;
+            let live = Arc::new(Live::open(&dir)?);
+            ensure!(once::claim()?, "HubClip is already running");
+            run(live, &dir);
+            return Ok(());
+        }
+        "pair" | "status" | "show" => config::load()?,
         "new-clipboard-key" => {
             let path = config::save_clipboard_key(&sync::new_key()?)?;
             println!("Copy {} to the other computer.", path.display());
@@ -25,10 +33,6 @@ fn main() -> Result<()> {
         _ => bail!(USAGE),
     };
     match command.as_str() {
-        "run" => {
-            ensure!(once::claim()?, "HubClip is already running");
-            run(c)
-        }
         "pair" => {
             println!("If the TV asks, choose Allow.");
             follow::pair(&c.tv.host)?;
@@ -48,19 +52,18 @@ fn main() -> Result<()> {
 }
 
 /// Each module has its own thread and restarts by itself.
-fn run(c: config::Config) {
+fn run(live: Arc<Live>, dir: &std::path::Path) {
     #[cfg(target_os = "linux")]
     let status = hubclip_core::service::Status::default();
     let report = |event: Event| {
-        eprintln!("{event}");
+        hubclip_core::log!("{event}");
         #[cfg(target_os = "linux")]
         status.note(&event);
     };
     std::thread::scope(|s| {
         #[cfg(target_os = "linux")]
-        s.spawn(|| share::run(&c, &status));
-        if c.tv.enabled {
-            s.spawn(|| follow::run(&c, &report));
-        }
+        s.spawn(|| share::run(&live, dir, &status));
+        s.spawn(|| live.watch(dir));
+        s.spawn(|| follow::run(&live, dir, &report));
     });
 }

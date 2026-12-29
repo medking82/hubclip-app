@@ -1,8 +1,14 @@
 //! HubClip's core as Swift sees it.
+mod runtime;
+mod setup;
+pub use runtime::Core;
+pub use setup::{Setup, SetupAsk, SetupDone, SetupItem, SetupStep, SetupTrouble, SetupView};
+
 use hubclip_core::clipboard::{Content, Entry, History};
-use hubclip_core::sync::{self, Notice, Shared};
+use hubclip_core::service::note_login;
+use hubclip_core::sync::{Notice, Notify, Shared};
 use hubclip_core::update::{self, Updater};
-use hubclip_core::{Event, config, detector, follow, once, screen};
+use hubclip_core::{config, detector, follow, once, screen, sharing};
 use std::path::Path;
 use std::sync::{Arc, MutexGuard};
 use std::thread;
@@ -16,10 +22,25 @@ pub enum Side {
     Absent,
 }
 
+impl From<detector::Side> for Side {
+    fn from(side: detector::Side) -> Self {
+        match side {
+            detector::Side::Here => Self::Here,
+            detector::Side::Away => Self::Away,
+            detector::Side::Absent => Self::Absent,
+        }
+    }
+}
+
 #[derive(uniffi::Enum)]
 pub enum Update {
     Side {
         side: Side,
+    },
+    Starting {
+        follows: bool,
+        /// What the TV calls itself, if known.
+        name: Option<String>,
     },
     TvConnected,
     TvUnreachable {
@@ -58,25 +79,6 @@ pub trait Listener: Send + Sync {
 #[uniffi::export]
 pub fn claim_computer() -> Result<bool, HubClipError> {
     once::claim().map_err(failed)
-}
-
-/// Starts following the button. It runs until the app quits. False if no TV is
-/// set up.
-#[uniffi::export]
-pub fn start(listener: Arc<dyn Listener>) -> Result<bool, HubClipError> {
-    let c = config::load().map_err(failed)?;
-    let follows = c.tv.enabled;
-    if follows {
-        thread::spawn(move || {
-            follow::run(&c, &|event: Event| {
-                eprintln!("{event}");
-                if let Some(u) = update(event) {
-                    listener.updated(u);
-                }
-            })
-        });
-    }
-    Ok(follows)
 }
 
 /// Shows this computer on the TV now. Blocks until the TV answers.
@@ -194,22 +196,35 @@ pub struct Clip {
 
 /// What was copied, newest first. Every call may touch the disk.
 #[derive(uniffi::Object)]
-pub struct Clips(Arc<Shared>);
+pub struct Clips {
+    core: Option<Arc<Core>>,
+    shared: Arc<Shared>,
+}
 
 #[uniffi::export(with_foreign)]
 pub trait ClipListener: Send + Sync {
-    /// Called from a background thread.
-    fn linked(&self, linked: bool);
+    /// Called from a background thread. None until the computers are set up to share.
+    fn linked(&self, linked: Option<bool>);
     /// The history changed. `newest` belongs on the clipboard now.
     fn received(&self, newest: Option<Clip>);
+    /// The other computer cleared both histories. `all` if the clipboard should
+    /// be emptied too.
+    fn cleared(&self, all: bool);
 }
 
 #[uniffi::export]
 impl Clips {
     #[uniffi::constructor]
-    pub fn open(folder: String, limit: u32) -> Result<Self, HubClipError> {
-        let history = History::open(Path::new(&folder), clamp(limit)).map_err(failed)?;
-        Ok(Clips(Shared::new(history)))
+    pub fn open(
+        core: Option<Arc<Core>>,
+        folder: String,
+        limit: u32,
+        clears_at_login: bool,
+    ) -> Result<Self, HubClipError> {
+        let mut history = History::open(Path::new(&folder), clamp(limit)).map_err(failed)?;
+        note_login(&mut history, clears_at_login).map_err(failed)?;
+        let shared = Shared::with_live(history, core.as_ref().map(|core| core.live.clone()));
+        Ok(Self { core, shared })
     }
 
     pub fn all(&self) -> Vec<Clip> {
@@ -217,44 +232,46 @@ impl Clips {
         h.entries().iter().map(|e| clip(&h, e)).collect()
     }
 
-    /// Shares with the other computer until the app quits. False if the two
-    /// have not been linked.
-    pub fn share(&self, listener: Arc<dyn ClipListener>) -> Result<bool, HubClipError> {
-        let c = config::load().map_err(failed)?.clipboard;
-        let key = config::load_clipboard_key().map_err(failed)?;
-        let (true, Some(key), Some(peer)) = (c.sync, key, c.peer) else {
-            return Ok(false);
+    /// Shares with the other computer whenever the settings link them.
+    pub fn share(&self, listener: Arc<dyn ClipListener>) {
+        let Some(core) = self.core.clone() else {
+            return;
         };
-        let shared = self.0.clone();
+        let shared = self.shared.clone();
         thread::spawn(move || {
-            sync::connect(&shared, &key, &peer, &|notice: Notice| match notice {
+            let clips = shared.clone();
+            let notices = listener.clone();
+            let notify: Arc<dyn Notify> = Arc::new(move |notice| match notice {
                 Notice::Linked => {
-                    eprintln!("clipboard: linked");
-                    listener.linked(true);
+                    hubclip_core::log!("clipboard: linked");
+                    notices.linked(Some(true));
                 }
                 Notice::Unlinked(why) => {
-                    eprintln!("clipboard: not linked: {why}");
-                    listener.linked(false);
+                    hubclip_core::log!("clipboard: not linked: {why}");
+                    notices.linked(Some(false));
                 }
                 Notice::Received { newest } => {
-                    let newest = newest.map(|e| clip(&shared.history(), &e));
-                    listener.received(newest);
+                    let newest = newest.map(|e| clip(&clips.history(), &e));
+                    notices.received(newest);
                 }
-            })
+                Notice::Cleared { all } => notices.cleared(all),
+            });
+            sharing::run(&core.live, &core.dir, &shared, &notify, None, |linked| {
+                listener.linked(linked)
+            });
         });
-        Ok(true)
     }
 
     /// False if it was empty or too large to keep.
     pub fn add_text(&self, text: String, source: String) -> Result<bool, HubClipError> {
         let added = self.history().add_text(&text, &source).map_err(failed)?;
-        self.0.send();
+        self.shared.send();
         Ok(added)
     }
 
     pub fn add_image(&self, png: Vec<u8>, source: String) -> Result<bool, HubClipError> {
         let added = self.history().add_image(&png, &source).map_err(failed)?;
-        self.0.send();
+        self.shared.send();
         Ok(added)
     }
 
@@ -266,9 +283,9 @@ impl Clips {
         self.history().remove(&id).map_err(failed)
     }
 
-    /// Forgets everything that is not pinned.
+    /// Forgets everything that is not pinned, on the other computer too.
     pub fn clear(&self) -> Result<(), HubClipError> {
-        self.history().clear().map_err(failed)
+        self.shared.clear().map_err(failed)
     }
 
     pub fn set_limit(&self, limit: u32) -> Result<(), HubClipError> {
@@ -283,7 +300,7 @@ fn clamp(limit: u32) -> usize {
 
 impl Clips {
     fn history(&self) -> MutexGuard<'_, History> {
-        self.0.history()
+        self.shared.history()
     }
 }
 
@@ -302,28 +319,4 @@ fn clip(h: &History, e: &Entry) -> Clip {
         copied: e.copied,
         pinned: e.pinned,
     }
-}
-
-fn update(event: Event) -> Option<Update> {
-    Some(match event {
-        Event::Side(side) => Update::Side {
-            side: match side {
-                detector::Side::Here => Side::Here,
-                detector::Side::Away => Side::Away,
-                detector::Side::Absent => Side::Absent,
-            },
-        },
-        Event::TvConnected => Update::TvConnected,
-        Event::TvUnreachable(reason) => Update::TvUnreachable { reason },
-        Event::Followed {
-            outcome,
-            recognised,
-            answered,
-        } => Update::Followed {
-            switched: outcome == screen::Switched::Done,
-            milliseconds: (recognised + answered).as_millis() as u64,
-        },
-        Event::FollowFailed(reason) => Update::FollowFailed { reason },
-        Event::Note(_) | Event::Restarting { .. } => return None,
-    })
 }

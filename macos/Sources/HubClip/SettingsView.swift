@@ -1,3 +1,4 @@
+import HubClipCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -5,15 +6,18 @@ struct SettingsView: View {
     let clips: ClipModel
     let updates: UpdateModel
     let room: Room
+    var openSetup: ((SetupItem?) -> Void)?
+    var sample = false
     /// Shows the panel, which is what the transparency changes.
     var preview: () -> Void = {}
     @AppStorage(Preferences.updates) private var updatesAutomatically = true
-    @State private var opensAtLogin = LoginItem.enabled
+    @State private var opensAtLogin = false
     @AppStorage(Preferences.transparency) private var transparency = 0.3
     @AppStorage(Preferences.limit) private var limit = 200
     @AppStorage(Preferences.skipsPrivate) private var skipsPrivate = true
+    @AppStorage(Preferences.clearsAtLogin) private var clearsAtLogin = true
     @State private var keep = 200.0
-    @State private var canPaste = Paste.allowed
+    @State private var canPaste = false
 
     var body: some View {
         Capped(width: 480, limit: room.height) { form }
@@ -56,7 +60,16 @@ struct SettingsView: View {
                 .onAppear { keep = Double(limit) }
                 .onChange(of: limit) { _, limit in clips.setLimit(limit) }
                 if let linked = clips.linked {
-                    LabeledContent("Other computer") { Text(linked ? "Connected" : "Not connected") }
+                    LabeledContent {
+                        if let openSetup { Button("Add Another") { openSetup(.peer) } }
+                    } label: {
+                        Text("Other computer")
+                        Text(linked ? "Connected" : "Not connected")
+                    }
+                }
+                Toggle(isOn: $clearsAtLogin) {
+                    Text("Clear at login")
+                    Text("After each login or restart the history starts empty. Pinned items stay.")
                 }
                 Button("Clear All but Pinned", role: .destructive) { clips.clear() }
                 if clips.needsPermission {
@@ -71,7 +84,7 @@ struct SettingsView: View {
                     LabeledContent {
                         Button("Pair Again") { hub.pairTelevision() }.disabled(hub.busy)
                     } label: {
-                        Text("LG TV")
+                        Text(verbatim: hub.name).lineLimit(1)
                         switch hub.television {
                         case .connecting: Text("Connecting")
                         case .connected: Text("Connected")
@@ -81,7 +94,11 @@ struct SettingsView: View {
                 }
             }
             Section("HubClip") {
+                if let openSetup {
+                    LabeledContent("Setup") { Button("Open") { openSetup(nil) } }
+                }
                 Toggle("Open at login", isOn: Binding { opensAtLogin } set: {
+                    guard !sample else { return }
                     LoginItem.enabled = $0
                     opensAtLogin = LoginItem.enabled
                 })
@@ -101,11 +118,17 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollBounceBehavior(.basedOnSize)
+        .onAppear { readSystemSettings() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            canPaste = Paste.allowed
-            opensAtLogin = LoginItem.enabled
-            clips.checkPermission()
+            readSystemSettings()
+            if !sample { clips.checkPermission() }
         }
+    }
+
+    private func readSystemSettings() {
+        guard !sample else { return }
+        canPaste = Paste.allowed
+        opensAtLogin = LoginItem.enabled
     }
 
     private var canPasteHint: LocalizedStringKey {
@@ -119,14 +142,19 @@ struct SettingsView: View {
     private func permission(_ title: LocalizedStringKey, _ why: LocalizedStringKey, _ pane: String) -> some View {
         LabeledContent {
             Button("Open System Settings") {
-                if pane == "Privacy_Accessibility" { Paste.askPermission() }
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+                if !sample { openPermissionPane(pane) }
             }
         } label: {
             Text(title)
             Text(why)
         }
     }
+}
+
+@MainActor
+func openPermissionPane(_ pane: String) {
+    if pane == "Privacy_Accessibility" { Paste.askPermission() }
+    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
 }
 
 /// A number beside its slider. Applied on Return or on leaving the field, so

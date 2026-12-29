@@ -21,6 +21,9 @@ namespace HubClip
 
         public static string T(string english, string chineseText) => chinese ? chineseText : english;
 
+        /// One name for the switch, in the settings and in the wizard.
+        public static string AtLogin => T("Start with Windows", "随 Windows 启动");
+
         public static string Ago(DateTime then)
         {
             var past = DateTime.UtcNow - then;

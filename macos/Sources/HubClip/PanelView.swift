@@ -70,6 +70,18 @@ struct PanelView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
             Spacer()
+            Button { clips.clear() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "trash").font(.system(size: 12))
+                    Text("Clear")
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.primary.opacity(0.75))
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(Springy())
+            .help("Clears the history and the clipboard, on the other computer too. Pinned items stay.")
         }
         .padding(.vertical, 6)
     }
@@ -89,10 +101,15 @@ struct PanelView: View {
                         .buttonStyle(Springy(scale: 0.975))
                         .onHover { if $0 { withAnimation(spring) { state.focus = clip.id } } }
                         .contextMenu {
-                            Button("Paste") { paste([clip]) }
-                            Button(clip.pinned ? "Unpin" : "Pin") { clips.setPinned(clip, !clip.pinned) }
-                            Divider()
-                            Button("Delete", role: .destructive) { clips.remove(clip) }
+                            Group {
+                                Button("Paste", systemImage: "doc.on.clipboard") { paste([clip]) }
+                                Button(clip.pinned ? "Unpin" : "Pin", systemImage: clip.pinned ? "pin.slash" : "pin") {
+                                    clips.setPinned(clip, !clip.pinned)
+                                }
+                                Divider()
+                                Button("Delete", systemImage: "trash", role: .destructive) { clips.remove(clip) }
+                            }
+                            .labelStyle(.titleAndIcon)
                         }
                     }
                 }

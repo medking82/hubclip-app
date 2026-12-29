@@ -1,0 +1,36 @@
+.screen-settings .screen-list {
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.18);
+}
+.screen-settings.dark .screen-list { background: #333338; }
+.screen-settings .screen-line {
+  min-height: 46px;
+  padding: 8px 14px;
+  color: @hc_ink;
+}
+.screen-settings.dark .screen-line { color: @hc_ink_dark; }
+.screen-settings .saved-screen { box-shadow: inset 0 -1px @hc_softer; }
+.screen-settings.dark .saved-screen { box-shadow: inset 0 -1px @hc_softer_dark; }
+.screen-settings .screen-title { font-size: 15px; line-height: 23px; }
+.screen-settings .screen-subtitle { font-size: 13px; line-height: 19px; }
+.screen-settings .screen-subtitle, .screen-settings .screen-remove { color: @hc_dim; }
+.screen-settings.dark .screen-subtitle, .screen-settings.dark .screen-remove { color: @hc_dim_dark; }
+.screen-settings .screen-remove {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 18px;
+  background: transparent;
+}
+.screen-settings .screen-search {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: @hc_soft;
+  font-size: 15px;
+  font-weight: 600;
+}
+.screen-settings.dark .screen-search { background: @hc_soft_dark; }
+/* The design has one blue for every switch here, whatever the desktop's accent. */
+.hc-settings switch:checked { background-color: @hc_main; }

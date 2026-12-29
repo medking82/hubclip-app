@@ -14,7 +14,7 @@ Two computers, one keyboard and mouse: press the button on your USB hub and the 
 
 Free, no account, and it keeps itself up to date.
 
-**The Windows version is a beta.** The clipboard history has been tried on one Windows 11 laptop. Switching the TV with the hub, sharing the clipboard with another computer and starting with Windows have not been tried on real equipment yet.
+**The Windows version is a beta.** The setup wizard, switching the TV with the hub and sharing the clipboard have been tried on one Windows 11 computer with one TV, one hub and a Mac. Going away and back within a few seconds has only been simulated, and starting with Windows has not been tried after a real login yet.
 
 **What it works with today:**
 
@@ -52,14 +52,18 @@ If your browser or Windows still stops it, see the [guide](docs/GUIDE.md#windows
 
 It works right away: copy as usual, then press **Control+Command+V** on a Mac or **Ctrl+Alt+V** on Ubuntu and Windows to find the text and pictures you copied earlier.
 
-The other two features need setting up once. For now that means editing a text file and typing a few commands; the guide takes you through it:
+The other two features need setting up once. On a new computer the setup wizard opens by itself and takes you through it: it finds the TV and its HDMI input, learns the hub's button and links your other computer with six digits. You can skip any step, and open the wizard again from HubClip's settings. More in the guide:
 
 - [Let the TV follow the button](docs/GUIDE.md#let-the-tv-follow-the-button)
 - [Share the clipboard between the computers](docs/GUIDE.md#share-the-clipboard-between-the-computers)
 
+## Ordinary monitors
+
+Ordinary monitors can follow the hub button on Ubuntu. This is experimental and hasn't been tried on a real monitor yet. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked. For now the other computer has to run Ubuntu too.
+
 ## Privacy
 
-HubClip has no account and no server. What you copy travels only between your own computers, encrypted. The history stays on your computers and is not encrypted there, so a password you copied may be in it. [More about privacy](docs/GUIDE.md#privacy)
+HubClip has no account and no server. What you copy travels only between your own computers, encrypted. The history stays on your computers and is not encrypted there, so a password you copied may be in it until it is cleared. HubClip clears it after each login or restart, and Clear does so at any time on both computers; pinned items stay. [More about privacy](docs/GUIDE.md#privacy)
 
 ## More
 

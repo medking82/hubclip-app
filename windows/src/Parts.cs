@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -38,9 +39,22 @@ namespace HubClip
             HasDropShadow = false,
         };
 
-        public static MenuItem Item(string text, Action click)
+        /// `glyph` is from the system's icon font.
+        public static MenuItem Item(string text, Action click, string glyph = null)
         {
-            var i = new MenuItem { Header = text, Template = item, Foreground = Look.Ink(), BorderBrush = Look.Ink(0.1), FontSize = 13 };
+            object header = text;
+            if (glyph != null)
+            {
+                var icon = Look.Text(glyph, 14);
+                icon.FontFamily = Look.Icons;
+                icon.Margin = new Thickness(-2, 0, 10, 0);
+                var both = new StackPanel { Orientation = Orientation.Horizontal };
+                both.Children.Add(icon);
+                both.Children.Add(Look.Text(text, 13));
+                header = both;
+            }
+            var i = new MenuItem { Header = header, Template = item, Foreground = Look.Ink(), BorderBrush = Look.Ink(0.1), FontSize = 13 };
+            AutomationProperties.SetName(i, text);
             i.Click += (s, e) => click();
             return i;
         }

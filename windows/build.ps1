@@ -32,7 +32,7 @@ $parts = 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Windows.
 $references = @($parts | ForEach-Object { "/r:$net\$_.dll" })
 $references += 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationTypes', 'UIAutomationProvider' |
     ForEach-Object { "/r:$net\WPF\$_.dll" }
-& $csc /nologo /noconfig /nostdlib /target:winexe /platform:x64 /optimize /warnaserror /langversion:latest /utf8output `
+& $csc /nologo /noconfig /nostdlib /target:winexe /platform:x64 /optimize /warnaserror /nowarn:8524 /langversion:latest /utf8output `
     "/out:$out\HubClip.exe" "/win32icon:$root\icons\windows.ico" "/win32manifest:$PSScriptRoot\app.manifest" `
     $references (Get-ChildItem "$PSScriptRoot\src\*.cs").FullName "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'The app did not build.' }

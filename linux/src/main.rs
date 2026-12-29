@@ -1,19 +1,25 @@
 //! HubClip's clipboard window for GNOME. The service holds the history; this
 //! only shows it, so it can close or fail without stopping anything.
 mod fit;
+mod icons;
 mod paste;
 mod service;
 mod settings;
+mod wizard;
+mod wizard_picture;
+mod wizard_show;
+mod wizard_words;
 mod words;
 
 use adw::prelude::*;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use gtk::{gdk, gio, glib};
 use hubclip_core::clipboard::{Content, Entry};
 use hubclip_core::detector::Side;
 use hubclip_core::local::{Language, Preferences, Request, State};
 use hubclip_core::socket;
 use hubclip_core::update::Status;
+use icons::{Icon, Labelled};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -26,12 +32,24 @@ const ID: &str = "com.medking82.HubClip";
 thread_local!(static STARTED: Instant = Instant::now());
 
 fn main() -> glib::ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--wizard-snapshot")) {
+        let result = std::env::args_os()
+            .nth(2)
+            .context("Give --wizard-snapshot a folder")
+            .and_then(|folder| wizard_show::snapshots(Path::new(&folder)));
+        if let Err(error) = result {
+            eprintln!("{error:#}");
+            return glib::ExitCode::FAILURE;
+        }
+        return glib::ExitCode::SUCCESS;
+    }
     STARTED.with(|_| ());
     let app = adw::Application::builder()
         .application_id(ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     app.connect_startup(|_| {
+        draw_whole_letters();
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("style.css"));
         add_css(&css);
@@ -41,6 +59,19 @@ fn main() -> glib::ExitCode {
         match line.arguments().get(1).and_then(|a| a.to_str()) {
             Some("--open") => open(app, false),
             Some("--settings") => open(app, true),
+            Some("--wizard") => {
+                let app = app.clone();
+                let hold = app.hold();
+                glib::spawn_future_local(async move {
+                    let language = ask(Request::State)
+                        .await
+                        .ok()
+                        .map(|state| state.preferences.language);
+                    words::speak(language.unwrap_or(Language::System));
+                    wizard::open(&app);
+                    drop(hold);
+                });
+            }
             Some("--quit") => app.quit(),
             _ => app.activate(),
         }
@@ -56,7 +87,9 @@ fn main() -> glib::ExitCode {
 
 /// A hidden window is only finishing a paste.
 fn visible(app: &adw::Application) -> Option<gtk::Window> {
-    app.windows().into_iter().find(|w| w.is_visible())
+    app.windows()
+        .into_iter()
+        .find(|w| w.is_visible() && !w.has_css_class("hc"))
 }
 
 /// Brings the window to the front, or makes one.
@@ -81,7 +114,11 @@ fn open(app: &adw::Application, settings: bool) {
         let state = service::state().await;
         let language = state.as_ref().map(|s| s.preferences.language);
         words::speak(language.unwrap_or(Language::System));
-        Window::open(&app, state);
+        if state.as_ref().is_ok_and(|s| s.needs_setup) && !settings {
+            wizard::open(&app);
+        } else {
+            Window::open(&app, state);
+        }
         if let Some(window) = visible(&app) {
             show_settings(&window);
             // Opened only for the settings, so it goes with them.
@@ -98,6 +135,21 @@ fn open(app: &adw::Application, settings: bool) {
         }
         drop(hold);
     });
+}
+
+/// At 1.5 times GTK's automatic rendering leaves out the lowest line of some
+/// letters, such as 豆. This is for this program only and keeps the desktop's
+/// hinting.
+pub(crate) fn draw_whole_letters() {
+    // GTK 4.14 has neither the setting nor the automatic rendering.
+    let name = "gtk-font-rendering";
+    if let Some(settings) = gtk::Settings::default()
+        && let Some(property) = settings.find_property(name)
+        && let Some(kinds) = glib::EnumClass::with_type(property.value_type())
+        && let Some(manual) = kinds.to_value_by_nick("manual")
+    {
+        settings.set_property_from_value(name, &manual);
+    }
 }
 
 fn add_css(css: &gtk::CssProvider) {
@@ -128,7 +180,8 @@ struct Window {
     text: gtk::Label,
     title: gtk::Label,
     origin: gtk::Label,
-    pin: gtk::Button,
+    pin: Labelled,
+    clear: gtk::Button,
     hub: gtk::DrawingArea,
     status: gtk::Label,
     tint: gtk::CssProvider,
@@ -136,7 +189,8 @@ struct Window {
     /// The entries in the list, in its order.
     shown: RefCell<Vec<Entry>>,
     /// Keeps the list from being drawn anew when nothing changed.
-    busy: Cell<bool>,
+    busy: Cell<usize>,
+    screen_change: Cell<u64>,
     /// Small pictures by entry, made as the list needs them.
     small: RefCell<HashMap<String, gdk::Texture>>,
     /// Those still to make, with where they go.
@@ -197,11 +251,23 @@ impl Window {
             .css_classes(["hub"])
             .build();
         let status = label("meta");
+        status.set_hexpand(true);
+        let clear = Labelled::new(Icon::Trash, t("Clear", "清空"))
+            .button()
+            .clone();
+        clear.set_valign(gtk::Align::Center);
+        clear.set_tooltip_text(Some(t(
+            "Clears the history and the clipboard, on the other computer too. Pinned items stay.",
+            "清空历史和当前剪贴板，另一台也一起清。固定的会保留。",
+        )));
+        clear.add_css_class("flat");
+        clear.add_css_class("clear");
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         foot.set_margin_start(12);
-        foot.set_margin_bottom(4);
+        foot.set_margin_bottom(2);
         foot.append(&hub);
         foot.append(&status);
+        foot.append(&clear);
         let side = gtk::Box::new(gtk::Orientation::Vertical, 10);
         side.set_width_request(320);
         side.set_hexpand(false); // The search field in it would widen it.
@@ -234,7 +300,8 @@ impl Window {
         let title = label("title-4");
         let origin = label("meta");
         let tv = pill(t("Show on TV", "电视切到这台"));
-        let pin = pill("");
+        let pin = Labelled::new(Icon::Pin, "");
+        pin.button().add_css_class("pill");
         let paste = pill(t("Paste", "粘贴"));
         paste.add_css_class("suggested-action");
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -242,7 +309,7 @@ impl Window {
         for w in [
             tv.upcast_ref::<gtk::Widget>(),
             gap.upcast_ref(),
-            pin.upcast_ref(),
+            pin.button().upcast_ref(),
             paste.upcast_ref(),
         ] {
             actions.append(w);
@@ -296,12 +363,14 @@ impl Window {
             title,
             origin,
             pin,
+            clear,
             hub,
             status,
             tint,
             state: RefCell::default(),
             shown: RefCell::default(),
             busy: Cell::default(),
+            screen_change: Cell::default(),
             small: RefCell::default(),
             wanted: RefCell::default(),
             making: Cell::default(),
@@ -350,11 +419,13 @@ impl Window {
         let me = self.clone();
         self.list.connect_row_selected(move |_, _| me.show_chosen());
         let me = self.clone();
-        self.pin.connect_clicked(move |_| {
+        self.pin.button().connect_clicked(move |_| {
             if let Some(e) = me.chosen() {
                 me.send(Request::Pin(e.id, !e.pinned));
             }
         });
+        let me = self.clone();
+        self.clear.connect_clicked(move |_| me.forget());
         let me = self.clone();
         tv.connect_clicked(move |_| me.send(Request::ShowOnTv));
         let me = self.clone();
@@ -374,7 +445,7 @@ impl Window {
         let me = Rc::downgrade(self);
         glib::timeout_add_local(Duration::from_secs(1), move || match me.upgrade() {
             Some(me) if me.window.application().is_some() => {
-                if !me.busy.get() {
+                if me.busy.get() == 0 {
                     me.send(Request::State);
                 }
                 glib::ControlFlow::Continue
@@ -434,11 +505,54 @@ impl Window {
         glib::spawn_future_local(async move { me.request(request).await });
     }
 
+    /// Clears at once, without a question: that is what the button is for.
+    pub fn forget(self: &Rc<Self>) {
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            if !me.request(Request::Clear).await {
+                return;
+            }
+            me.small.borrow_mut().clear();
+            let state = me.state.borrow();
+            let (apart, kept) = state.as_ref().map_or((false, false), |s| {
+                (s.linked == Some(false), !s.entries.is_empty())
+            });
+            me.toast(match (apart, kept) {
+                (true, _) => t(
+                    "Cleared here. The other computer follows once it is connected.",
+                    "这台已清空，另一台连上后也会清空",
+                ),
+                (_, true) => t("Cleared, pinned items stay", "已清空，固定的还在"),
+                _ => t("Cleared", "已清空"),
+            });
+        });
+    }
+
     /// Asks and shows the answer. False if it failed, which the user is told.
     async fn request(&self, request: Request) -> bool {
-        self.busy.set(true);
-        let answer = ask(request).await;
-        self.busy.set(false);
+        let change = matches!(
+            request,
+            Request::EnableScreen(..) | Request::RemoveScreen(_)
+        );
+        if change {
+            self.screen_change
+                .set(self.screen_change.get().wrapping_add(1));
+        }
+        let before = self.screen_change.get();
+        self.busy.set(self.busy.get() + 1);
+        let mut answer = ask(request).await;
+        self.busy.set(self.busy.get() - 1);
+        if !change
+            && before != self.screen_change.get()
+            && let Ok(reply) = &mut answer
+            && let Some(current) = self.state.borrow().as_ref()
+        {
+            // A request already in flight must not undo a screen change.
+            reply.screens.clone_from(&current.screens);
+            reply.follows = current.follows;
+            reply.side = current.side;
+            reply.tv_reachable = current.tv_reachable;
+        }
         self.answered(answer)
     }
 
@@ -456,6 +570,11 @@ impl Window {
     }
 
     /// The version and what the updater is doing, if there is one.
+    /// None if no other computer is linked.
+    pub fn linked(&self) -> Option<bool> {
+        self.state.borrow().as_ref()?.linked
+    }
+
     pub fn update_words(&self) -> Option<String> {
         let state = self.state.borrow();
         let state = state.as_ref()?;
@@ -489,12 +608,22 @@ impl Window {
 
     fn update(&self, state: State) {
         self.tv.set_visible(state.follows);
+        let follows = if state.screens.is_empty() {
+            state.follows
+        } else {
+            state.screens.iter().any(|screen| screen.enabled)
+        };
         self.status
             .set_text(match (state.side, state.tv_reachable) {
-                _ if !state.follows => {
-                    t("Clipboard only, no TV set up", "只用剪贴板，没有设置电视")
-                }
-                (_, Some(false)) => t("TV not reachable", "连不上电视"),
+                _ if !follows && state.screens.is_empty() => t(
+                    "Clipboard only, no screen set up",
+                    "只用剪贴板，没有设置屏幕",
+                ),
+                _ if !follows => t(
+                    "Clipboard only, screen switching is off",
+                    "只用剪贴板，屏幕切换已关闭",
+                ),
+                (_, Some(false)) if state.follows => t("TV not reachable", "连不上电视"),
                 (Some(Side::Here), _) => t("Keyboard and mouse are here", "键鼠在这台"),
                 (Some(Side::Away), _) => t(
                     "Keyboard and mouse are on the other computer",
@@ -667,15 +796,14 @@ impl Window {
             self.detail.set_visible_child_name("none");
             self.title.set_text("");
             self.origin.set_text("");
-            self.pin.set_sensitive(false);
+            self.pin.button().set_sensitive(false);
             return;
         };
-        self.pin.set_sensitive(true);
-        self.pin.set_label(if e.pinned {
-            t("Unpin", "取消固定")
-        } else {
-            t("Pin", "固定")
-        });
+        self.pin.button().set_sensitive(true);
+        match e.pinned {
+            true => self.pin.set(Icon::Unpin, t("Unpin", "取消固定")),
+            false => self.pin.set(Icon::Pin, t("Pin", "固定")),
+        }
         self.origin.set_text(&self.origin_of(&e));
         match &e.content {
             Content::Text(text) => {
@@ -732,7 +860,9 @@ impl Window {
     }
 
     pub fn toast(&self, what: &str) {
-        self.toasts.add_toast(adw::Toast::new(what));
+        // The usual five seconds would cover the buttons below for too long.
+        let toast = adw::Toast::builder().title(what).timeout(2).build();
+        self.toasts.add_toast(toast);
     }
 }
 
@@ -789,5 +919,60 @@ fn draw_hub(side: Option<Side>, line: gdk::RGBA, c: &gtk::cairo::Context, w: f64
             c.set_line_width(1.2);
             let _ = c.stroke();
         }
+    }
+}
+
+/// Window tests start as the program does, whichever of them comes first.
+#[cfg(test)]
+pub(crate) fn window_test(test: impl FnOnce() + Send + std::panic::UnwindSafe + 'static) {
+    gtk::test_synced(|| {
+        draw_whole_letters();
+        test();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIDE: usize = 100;
+
+    /// How wide each inked line of the picture is, from the top.
+    fn lines(pixels: &[u8]) -> Vec<usize> {
+        let ink = |line: &[u8]| line.chunks(4).filter(|pixel| pixel[3] > 40).count();
+        let lines = pixels.chunks(SIDE * 4).map(ink);
+        lines.filter(|ink| *ink > 0).collect()
+    }
+
+    #[test]
+    #[ignore = "opens a GTK window, run in an isolated Xvfb"]
+    fn letters_keep_their_lowest_line() {
+        window_test(|| {
+            let window = gtk::Window::new();
+            window.present();
+            let renderer = window.renderer().unwrap();
+            let area = gtk::graphene::Rect::new(0., 0., SIDE as f32, SIDE as f32);
+            for family in ["Noto Sans CJK SC", "Noto Serif CJK SC"] {
+                for scale in [1., 1.5] {
+                    // Its lowest line is as wide as the letter.
+                    let layout = window.create_pango_layout(Some("豆"));
+                    let font = format!("{family} 11");
+                    let font = gtk::pango::FontDescription::from_string(&font);
+                    layout.set_font_description(Some(&font));
+                    let shot = gtk::Snapshot::new();
+                    shot.scale(scale, scale);
+                    shot.translate(&gtk::graphene::Point::new(8., 8.));
+                    shot.append_layout(&layout, &gtk::gdk::RGBA::BLACK);
+                    let texture = renderer.render_texture(shot.to_node().unwrap(), Some(&area));
+                    let mut pixels = vec![0; SIDE * SIDE * 4];
+                    texture.download(&mut pixels, SIDE * 4);
+                    let lines = lines(&pixels);
+                    let widest = lines.iter().max().unwrap();
+                    let lowest = lines.iter().rev().take(2).max().unwrap();
+                    assert!(lowest * 4 >= widest * 3, "{family} at {scale}: {lines:?}");
+                }
+            }
+            window.destroy();
+        });
     }
 }

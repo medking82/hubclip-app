@@ -2,7 +2,7 @@
 use crate::picture;
 use anyhow::{Context, Error, Result, anyhow, ensure};
 use hubclip_core::clipboard::MAX_IMAGE;
-use hubclip_core::service::{Board, Copied};
+use hubclip_core::service::{Board, Copied, Keep};
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -22,7 +22,8 @@ const ANSWER: Duration = Duration::from_secs(5);
 /// Something waits in the queue.
 const QUEUED: u32 = WM_APP;
 
-type Job = (Copied, Sender<Result<()>>);
+/// What to put there, or None to empty it.
+type Job = (Option<Copied>, Option<Sender<Result<()>>>);
 
 /// Puts things on the clipboard from another thread, and waits until they are.
 pub struct Setter {
@@ -33,15 +34,30 @@ pub struct Setter {
 impl Board for Setter {
     fn set(&self, content: Copied) -> Result<()> {
         let (done, answer) = mpsc::channel();
+        self.enqueue((Some(content), Some(done)))?;
+        answer
+            .recv_timeout(ANSWER)
+            .context("the clipboard does not answer")?
+    }
+
+    fn offer(&self, content: Copied) -> Result<()> {
+        self.enqueue((Some(content), None))
+    }
+
+    fn clear(&self) -> Result<()> {
+        self.enqueue((None, None))
+    }
+}
+
+impl Setter {
+    fn enqueue(&self, job: Job) -> Result<()> {
         self.queue
-            .send((content, done))
+            .send(job)
             .ok()
             .context("the clipboard's window is gone")?;
         // SAFETY: a window that is gone only makes this fail.
         unsafe { PostMessageW(self.window as HWND, QUEUED, 0, 0) };
-        answer
-            .recv_timeout(ANSWER)
-            .context("the clipboard does not answer")?
+        Ok(())
     }
 }
 
@@ -71,10 +87,11 @@ struct Clipboard {
     skips_private: Arc<AtomicBool>,
 }
 
-/// Calls `copied` for each thing other programs copy. Returns why it ended.
-pub fn run(
+/// Calls `reading` before it reads what another program copied, and gives the
+/// result what it read. Returns why it ended.
+pub fn run<'a>(
     skips_private: Arc<AtomicBool>,
-    copied: &dyn Fn(Copied),
+    reading: &dyn Fn() -> Keep<'a>,
     ready: impl FnOnce(Setter),
 ) -> Error {
     match Clipboard::open(skips_private) {
@@ -84,7 +101,7 @@ pub fn run(
                 queue,
                 window: clipboard.window as usize,
             });
-            clipboard.serve(&jobs, copied)
+            clipboard.serve(&jobs, reading)
         }
         Err(e) => e,
     }
@@ -137,7 +154,7 @@ impl Clipboard {
         Ok(clipboard)
     }
 
-    fn serve(&self, jobs: &Receiver<Job>, copied: &dyn Fn(Copied)) -> Error {
+    fn serve<'a>(&self, jobs: &Receiver<Job>, reading: &dyn Fn() -> Keep<'a>) -> Error {
         loop {
             // SAFETY: `message` is there for the calls to fill in and read.
             unsafe {
@@ -147,14 +164,20 @@ impl Clipboard {
                 }
                 DispatchMessageW(&message);
             }
+            let keep = reading();
             while let Ok((content, done)) = jobs.try_recv() {
-                let _ = done.send(self.write(content));
+                let result = self.write(content);
+                if let Some(done) = done {
+                    let _ = done.send(result);
+                } else if let Err(e) = result {
+                    hubclip_core::log!("clipboard: {e:#}");
+                }
             }
             if CHANGED.take() {
                 match self.read() {
-                    Ok(Some(content)) => copied(content),
+                    Ok(Some(content)) => keep(content),
                     Ok(None) => {}
-                    Err(e) => eprintln!("clipboard: not read: {e:#}"),
+                    Err(e) => hubclip_core::log!("clipboard: not read: {e:#}"),
                 }
             }
         }
@@ -210,9 +233,10 @@ impl Clipboard {
         Ok(None)
     }
 
-    fn write(&self, content: Copied) -> Result<()> {
+    fn write(&self, content: Option<Copied>) -> Result<()> {
         let parts: Vec<(u32, Vec<u8>)> = match content {
-            Copied::Text(t) => {
+            None => vec![],
+            Some(Copied::Text(t)) => {
                 let t = t.replace("\r\n", "\n").replace('\n', "\r\n");
                 let units = t.encode_utf16().chain([0]);
                 vec![(
@@ -220,7 +244,7 @@ impl Clipboard {
                     units.flat_map(u16::to_le_bytes).collect(),
                 )]
             }
-            Copied::Png(png) => {
+            Some(Copied::Png(png)) => {
                 let dib = picture::to_dib(&png)?;
                 vec![(self.formats.png, png), (CF_DIB.into(), dib)]
             }
@@ -385,9 +409,9 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let seen = seen.clone();
         thread::spawn(move || {
-            let copied = |c| seen.send((name, c)).unwrap();
+            let reading = || -> Keep { Box::new(|c| seen.send((name, c)).unwrap()) };
             let skip = Arc::new(AtomicBool::new(true));
-            panic!("{:#}", run(skip, &copied, |s| tx.send(s).unwrap()));
+            panic!("{:#}", run(skip, &reading, |s| tx.send(s).unwrap()));
         });
         rx.recv_timeout(ANSWER).expect("it starts")
     }

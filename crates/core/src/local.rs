@@ -2,7 +2,11 @@
 //!
 //! One JSON line asks, one answers, over a socket only this user can open.
 use crate::clipboard::Entry;
+use crate::config::Config;
 use crate::detector::Side;
+use crate::discover::FALLBACK_NAME;
+use crate::monitor::Identity;
+use crate::setup;
 use crate::update;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -14,7 +18,8 @@ pub enum Request {
     Copy(String),
     Pin(String, bool),
     Remove(String),
-    /// Forgets everything that is not pinned.
+    /// Forgets everything that is not pinned, on the other computer too, and
+    /// empties the clipboard.
     Clear,
     Prefer(Preferences),
     /// Answers once the TV has.
@@ -23,6 +28,10 @@ pub enum Request {
     Pair,
     /// Looks for a new version now and installs it.
     Update,
+    /// Answered with a `setup::View` rather than the state.
+    Setup(setup::Ask),
+    EnableScreen(ScreenId, bool),
+    RemoveScreen(ScreenId),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,6 +43,8 @@ pub struct Preferences {
     pub transparency: f64,
     /// Leaves out what password managers mark as secret.
     pub skips_private: bool,
+    /// Forgets everything that is not pinned after each login.
+    pub clears_at_login: bool,
     /// Looks for new versions and installs them.
     pub updates: bool,
 }
@@ -54,6 +65,7 @@ impl Default for Preferences {
             // GNOME cannot blur what is behind the window.
             transparency: if cfg!(windows) { 0.3 } else { 0.0 },
             skips_private: true,
+            clears_at_login: true,
             updates: true,
         }
     }
@@ -80,6 +92,9 @@ pub struct State {
     pub name: String,
     pub side: Option<Side>,
     pub tv_reachable: Option<bool>,
+    /// The TV's own name, if known.
+    #[serde(default)]
+    pub tv_name: Option<String>,
     /// Whether a TV is set up to follow the hub.
     #[serde(default = "yes")]
     pub follows: bool,
@@ -92,4 +107,74 @@ pub struct State {
     /// None if this copy does not update itself.
     #[serde(default)]
     pub update: Option<update::Status>,
+    #[serde(default)]
+    pub needs_setup: bool,
+    #[serde(default)]
+    pub screens: Vec<ScreenInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScreenId {
+    Tv,
+    Monitor(Identity),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenInfo {
+    pub screen: ScreenId,
+    pub name: String,
+    pub input: u8,
+    pub enabled: bool,
+}
+
+pub(crate) fn screens(config: &Config) -> Vec<ScreenInfo> {
+    let tv = &config.tv;
+    let tv = (!tv.host.is_empty()).then(|| ScreenInfo {
+        screen: ScreenId::Tv,
+        name: tv.name.as_deref().unwrap_or(FALLBACK_NAME).into(),
+        input: tv.hdmi,
+        enabled: tv.enabled,
+    });
+    tv.into_iter()
+        .chain(config.monitors.iter().map(|monitor| {
+            let identity = monitor.identity();
+            ScreenInfo {
+                name: identity.label(),
+                screen: ScreenId::Monitor(identity),
+                input: monitor.input,
+                enabled: monitor.enabled,
+            }
+        }))
+        .collect()
+}
+
+/// The request says which payload to read. Old state replies keep their JSON shape.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Answer {
+    State(State),
+    Setup(setup::View),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_can_read_an_older_answer_without_a_tv_name() {
+        let mut json = serde_json::json!({
+            "entries": [],
+            "folder": "images",
+            "name": "Sample PC",
+            "follows": true,
+            "preferences": {},
+        });
+        let state: State = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(state.tv_name, None);
+
+        json["tv_name"] = "Sample TV".into();
+        let state: State = serde_json::from_value(json).unwrap();
+        assert_eq!(state.tv_name.as_deref(), Some("Sample TV"));
+        assert_eq!(serde_json::to_value(state).unwrap()["tv_name"], "Sample TV");
+    }
 }

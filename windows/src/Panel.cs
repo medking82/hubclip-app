@@ -29,7 +29,8 @@ namespace HubClip
         readonly TextBlock hint, empty, status, action;
         bool clear;
         readonly HubIcon hub = new HubIcon();
-        readonly Button act, gear;
+        readonly Button act, gear, wipe;
+        readonly TextBlock wipeName;
         readonly Border actBack;
         readonly StackPanel list = new StackPanel();
         readonly Border focusMark;
@@ -99,6 +100,19 @@ namespace HubClip
             var middle = new Grid { Margin = new Thickness(0, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Left };
             middle.Children.Add(filterMark);
             middle.Children.Add(names);
+            var bin = Look.Text("\uE74D", 13, 0.75);
+            bin.FontFamily = Look.Icons;
+            bin.Margin = new Thickness(0, 0, 6, 0);
+            wipeName = Look.Text("", 13, 0.75);
+            var wiping = new StackPanel { Orientation = Orientation.Horizontal };
+            wiping.Children.Add(bin);
+            wiping.Children.Add(wipeName);
+            wipe = Look.Springy(new Border { Padding = new Thickness(12, 5, 12, 6), Background = Brushes.Transparent, Child = wiping }, () => Try(ClearBoth()));
+            wipe.HorizontalAlignment = HorizontalAlignment.Right;
+            wipe.VerticalAlignment = VerticalAlignment.Center;
+            var line = new Grid();
+            line.Children.Add(middle);
+            line.Children.Add(wipe);
             var (fx, fw) = Move(filterMark, false);
             filterX = new Spring(0, 0.25, 0.25, fx);
             filterWidth = new Spring(0, 0.25, 0.25, fw);
@@ -148,7 +162,7 @@ namespace HubClip
             foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
                 all.RowDefinitions.Add(new RowDefinition { Height = height });
             var at = 0;
-            foreach (var part in new FrameworkElement[] { top, middle, body, foot })
+            foreach (var part in new FrameworkElement[] { top, line, body, foot })
             {
                 Grid.SetRow(part, at++);
                 all.Children.Add(part);
@@ -204,6 +218,9 @@ namespace HubClip
             hint.Text = Words.T("Search", "搜索");
             AutomationProperties.SetName(search, hint.Text);
             AutomationProperties.SetName(gear, Words.T("Settings", "设置"));
+            wipeName.Text = Words.T("Clear", "清空");
+            wipe.ToolTip = Words.T("Clears the history and the clipboard, on the other computer too. Pinned items stay.", "清空历史和当前剪贴板，另一台也一起清。固定的会保留。");
+            AutomationProperties.SetName(wipe, wipeName.Text);
             foreach (var f in filters)
             {
                 var name = f.Key == Kind.Text ? Words.T("Text", "文字") : f.Key == Kind.Image ? Words.T("Images", "图片")
@@ -495,9 +512,9 @@ namespace HubClip
         ContextMenu Menu(Clip clip)
         {
             var menu = Menus.New();
-            menu.Items.Add(Menus.Item(Words.T("Paste", "粘贴"), () => Paste(new[] { clip })));
-            menu.Items.Add(Menus.Item(clip.Pinned ? Words.T("Unpin", "取消固定") : Words.T("Pin", "固定"), () => Try(Core.Pin(clip, !clip.Pinned))));
-            menu.Items.Add(Menus.Item(Words.T("Delete", "删除"), () => Try(Core.Remove(clip))));
+            menu.Items.Add(Menus.Item(Words.T("Paste", "粘贴"), () => Paste(new[] { clip }), "\uE77F"));
+            menu.Items.Add(Menus.Item(clip.Pinned ? Words.T("Unpin", "取消固定") : Words.T("Pin", "固定"), () => Try(Core.Pin(clip, !clip.Pinned)), clip.Pinned ? "\uE77A" : "\uE718"));
+            menu.Items.Add(Menus.Item(Words.T("Delete", "删除"), () => Try(Core.Remove(clip)), "\uE74D"));
             return menu;
         }
 
@@ -628,6 +645,14 @@ namespace HubClip
             if (picked.Count > 0 || !Core.State.Tv) { PasteChosen(); return; }
             act.IsEnabled = false;
             Try(Core.ShowOnTv(), () => act.IsEnabled = true);
+        }
+
+        /// At once, without a question: that is what the button is for.
+        public static async Task ClearBoth()
+        {
+            await Core.Clear();
+            if (Core.State.Linked == false)
+                Notice.Show(Words.T("Cleared here. The other computer follows once it is connected.", "这台已清空，另一台连上后也会清空"));
         }
 
         async void Try(Task work, Action done = null)

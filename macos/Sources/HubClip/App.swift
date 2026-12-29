@@ -1,4 +1,5 @@
 import AppKit
+import HubClipCore
 import SwiftUI
 
 @main
@@ -7,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hub = HubModel()
     private let clips = ClipModel()
     private let updates = UpdateModel()
+    private var setup: SetupWindow?
     private var item: NSStatusItem?
     private var panel: PanelController?
     private var hotKey: HotKey?
@@ -22,14 +24,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_: Notification) {
-        Preferences.registerDefaults()
         #if DEBUG
             // Must not take the running app's place on the link.
             if Snapshot.runIfAsked(hub: hub) { return }
         #endif
+        Preferences.registerDefaults()
         guard OnlyCopy.claim() else { exit(0) } // The login service leaves it at that.
+        let core = Result { try Core.open() }
+        hub.start(core: core)
         LoginItem.settle()
-        clips.start()
+        let running = try? core.get()
+        let store = clips.start(core: running)
+        if let running, let store, let model = try? SetupModel(core: running, clips: store) {
+            setup = SetupWindow(model: model)
+        }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
         item.button?.action = #selector(clicked)
@@ -41,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The first thing to know when pasting does not work.
         FileHandle.standardError.write(Data("version \(updates.version), may paste: \(Paste.allowed)\n".utf8))
         updates.start { [weak self] in
-            self.map { $0.panel?.isOpen != true && $0.settings?.isVisible != true } ?? true
+            self.map { $0.panel?.isOpen != true && $0.settings?.isVisible != true && $0.setup?.isOpen != true } ?? true
         }
         hotKey = HotKey { [weak self] in self?.togglePanel() }
         OnlyCopy.whenAsked(self, #selector(showPanel))
@@ -93,9 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showSettings() {
         measure()
         if settings == nil {
-            let window = SettingsWindow(contentViewController: NSHostingController(rootView: SettingsView(hub: hub, clips: clips, updates: updates, room: room) { [weak self] in
+            let openSetup: ((SetupItem?) -> Void)? = setup.map { wizard in { wizard.open($0) } }
+            let view = SettingsView(hub: hub, clips: clips, updates: updates, room: room, openSetup: openSetup) { [weak self] in
                 if let self, let settings { panel?.preview(beside: settings) }
-            }))
+            }
+            let window = SettingsWindow(contentViewController: NSHostingController(rootView: view))
             window.title = String(localized: "HubClip Settings")
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

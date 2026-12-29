@@ -66,29 +66,65 @@ namespace HubClip
                 foreach (var scale in new[] { 1, 1.5, 2 })
                     foreach (var changing in new[] { false, true })
                         Desktop(Path.Combine(folder, $"screen-{name}-{scale * 100}{(changing ? "-opacity" : "")}.png"), folder, picture, width, height, scale, changing);
-            foreach (var dark in new[] { false, true })
-                foreach (var tv in new[] { false, true })
-                    foreach (var language in new[] { "English", "Chinese" })
-                    {
-                        Look.Set(dark, dark);
-                        Words.Speak(language);
-                        Core.Pretend(new State { Tv = tv, TvReachable = tv, Linked = tv ? true : (bool?)null,
-                            Version = "1.0.0", Update = tv ? "Newest" : null,
-                            Preferences = new Preferences { Language = language } });
-                        var settings = new Settings(snapshot: true);
-                        var view = (FrameworkElement)settings.Content;
-                        settings.Content = null;
-                        var frame = new System.Windows.Controls.Border { Background = Look.Paper, Child = view };
-                        System.Windows.Documents.TextElement.SetFontFamily(frame, Look.Font);
-                        frame.Measure(new Size(Settings.ViewWidth, double.PositiveInfinity));
-                        var height = (int)Math.Ceiling(frame.DesiredSize.Height);
-                        frame.Arrange(new Rect(0, 0, Settings.ViewWidth, height));
-                        frame.UpdateLayout();
-                        var name = "settings-" + (dark ? "dark" : "light") + (tv ? "-tv" : "") + (language == "Chinese" ? "-zh" : "");
-                        Save(Render(frame, Settings.ViewWidth, height, 2), Path.Combine(folder, name + ".png"));
-                        settings.Close();
-                    }
+            foreach (var language in new[] { "English", "Chinese" })
+            {
+                foreach (var dark in new[] { false, true })
+                    foreach (var tv in new[] { false, true })
+                        Sheet(folder, language, dark, tv, 2, "settings-" + (dark ? "dark" : "light") + (tv ? "-tv" : "") + (language == "Chinese" ? "-zh" : ""));
+                foreach (var percent in new[] { 100, 150, 200 })
+                    Sheet(folder, language, false, true, percent / 100.0, $"settings-{percent}" + (language == "Chinese" ? "-zh" : ""));
+            }
+            Setup(folder);
             Application.Current.Shutdown();
+        }
+
+        /// The settings as one long page.
+        static void Sheet(string folder, string language, bool dark, bool tv, double scale, string name)
+        {
+            Look.Set(dark, dark);
+            Words.Speak(language);
+            Core.Pretend(new State { Tv = tv, TvName = tv ? Words.T("Living Room TV", "客厅电视") : null, TvReachable = tv,
+                Linked = tv ? true : (bool?)null, Version = "1.0.0", Update = tv ? "Newest" : null,
+                Preferences = new Preferences { Language = language } });
+            var settings = new Settings(snapshot: true);
+            var view = (FrameworkElement)settings.Content;
+            settings.Content = null;
+            var frame = new System.Windows.Controls.Border { Background = Look.Paper, Child = view };
+            System.Windows.Documents.TextElement.SetFontFamily(frame, Look.Font);
+            VisualTreeHelper.SetRootDpi(frame, new DpiScale(scale, scale));
+            frame.Measure(new Size(Settings.ViewWidth, double.PositiveInfinity));
+            var height = (int)Math.Ceiling(frame.DesiredSize.Height);
+            frame.Arrange(new Rect(0, 0, Settings.ViewWidth, height));
+            frame.UpdateLayout();
+            Save(Render(frame, Settings.ViewWidth, height, scale), Path.Combine(folder, name + ".png"));
+            settings.Close();
+        }
+
+        static void Setup(string folder)
+        {
+            void Draw(SetupSamples.Fixture fixture, double scale, string suffix)
+            {
+                var view = SetupWindow.Pose(fixture, scale);
+                var image = Render(view, SetupWindow.ViewWidth, SetupWindow.ViewHeight, scale);
+                Save(image, Path.Combine(folder, $"setup-{fixture.Name}-{suffix}.png"));
+            }
+
+            foreach (var language in new[] { "English", "Chinese" })
+            {
+                Words.Speak(language);
+                var fixtures = SetupSamples.Fixtures();
+                foreach (var dark in new[] { false, true })
+                {
+                    Look.Set(dark, dark);
+                    var suffix = (dark ? "dark-" : "light-") + Words.T("en", "zh");
+                    foreach (var fixture in fixtures) Draw(fixture, 2, suffix);
+                }
+                if (language != "Chinese") continue;
+                Look.Set(false, false);
+                foreach (var fixture in fixtures)
+                    if (fixture.Name == "code" || fixture.Name == "hdmiPick" || fixture.Name == "check" || fixture.Name == "join")
+                        foreach (var percent in new[] { 100, 150, 200 }) Draw(fixture, percent / 100.0, percent.ToString());
+            }
         }
 
         /// A made-up desktop, to see how much of it HubClip takes: the panel, or

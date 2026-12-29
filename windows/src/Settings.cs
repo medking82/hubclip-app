@@ -23,20 +23,22 @@ namespace HubClip
         readonly Action<double> tint;
         readonly Action<Window, bool> previewPanel;
         readonly bool snapshot;
+        readonly Action<Item?> openSetup;
         Border sampleTint;
         /// As shown, and as last saved.
         Preferences preferences, kept;
         StackPanel cards, appearance;
         FrameworkElement clipboard, updates, tv, linked;
-        TextBlock tvState, linkState, updateState;
+        TextBlock tvName, tvState, linkState, updateState;
         bool saving, pairing, clearing, closing;
         CheckBox login;
 
-        public Settings(Action<double> tint = null, Action<Window, bool> previewPanel = null, bool snapshot = false)
+        public Settings(Action<double> tint = null, Action<Window, bool> previewPanel = null, bool snapshot = false, Action<Item?> openSetup = null)
         {
             this.tint = tint;
             this.previewPanel = previewPanel;
             this.snapshot = snapshot;
+            this.openSetup = openSetup;
             preferences = kept = Core.State.Preferences;
             Width = ViewWidth + 16;
             SizeToContent = SizeToContent.Height;
@@ -124,12 +126,16 @@ namespace HubClip
             clips.Children.Add(Line(keep, Range(keep, T("items", "项"), 5, 200, 5, preferences.Limit,
                 n => Save(p => p.Limit = n)), T("Pinned items always stay.", "已固定的项目会一直保留。")));
             linkState = Look.Text("", 13, 0.75);
-            linked = Line(T("Other computer", "另一台电脑"), linkState);
+            linked = Line(OtherComputer(), Button(T("Add Another", "再加一台"), () => openSetup?.Invoke(Item.Peer)));
             clips.Children.Add(linked);
+            var atLogin = T("Clear at login", "登录时清空");
+            clips.Children.Add(Line(atLogin, Check(atLogin, preferences.ClearsAtLogin, on => Save(p => p.ClearsAtLogin = on)),
+                T("After each login or restart the history starts empty. Pinned items stay.", "每次登录或重启电脑后，历史从零开始。固定的会保留。")));
             clips.Children.Add(Line((string)null, Button(T("Clear All but Pinned", "清除未固定的项目"), Clear)));
 
             var system = Section(T("System", "系统"));
-            var start = T("Start with Windows", "随 Windows 启动");
+            system.Children.Add(Line(T("Setup", "设置向导"), Button(T("Open", "打开"), () => openSetup?.Invoke(null))));
+            var start = AtLogin;
             login = Check(start, snapshot || WindowsInstall.StartsAtLogin, on => SetLogin(on));
             system.Children.Add(Line(start, login));
             system.Children.Add(Line((string)null, Button(T("Open Settings Folder", "打开设置文件夹"), OpenFolder)));
@@ -149,9 +155,11 @@ namespace HubClip
             var television = Section(T("TV", "电视"));
             tv = (FrameworkElement)cards.Children[cards.Children.Count - 1];
             tv.IsEnabled = !pairing;
+            tvName = Look.Text("");
+            tvName.TextWrapping = TextWrapping.Wrap;
             tvState = Look.Text("", 13, 0.75);
             var state = new StackPanel();
-            state.Children.Add(Look.Text(T("LG TV", "LG 电视")));
+            state.Children.Add(tvName);
             state.Children.Add(tvState);
             television.Children.Add(Line(state, Button(T("Pair Again", "重新配对"), Pair)));
             Status();
@@ -167,6 +175,7 @@ namespace HubClip
             updates.Visibility = state.Update != null ? Visibility.Visible : Visibility.Collapsed;
             updateState.Text = UpdateWords(state);
             tv.Visibility = state.Tv ? Visibility.Visible : Visibility.Collapsed;
+            tvName.Text = state.TvName ?? T("LG TV", "LG 电视");
             tvState.Text = pairing ? T("Pairing…", "正在配对…") : state.TvReachable.HasValue
                 ? Connection(state.TvReachable.Value) : T("Connecting…", "正在连接…");
         }
@@ -203,7 +212,7 @@ namespace HubClip
             edit(next);
             if (next.Limit == preferences.Limit && Opaque(next) == Opaque(preferences) &&
                 next.Language == preferences.Language && next.SkipsPrivate == preferences.SkipsPrivate &&
-                next.Updates == preferences.Updates) return;
+                next.ClearsAtLogin == preferences.ClearsAtLogin && next.Updates == preferences.Updates) return;
             preferences = next;
             // The controls stay on meanwhile, or the keyboard would lose its place.
             if (saving) return;
@@ -229,7 +238,7 @@ namespace HubClip
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             clearing = true;
             Enabled();
-            try { await Core.Clear(); }
+            try { await Panel.ClearBoth(); }
             catch (Exception e) { Notice.Show(e.Message); }
             finally { clearing = false; Enabled(); }
         }
@@ -296,6 +305,14 @@ namespace HubClip
             group.Children.Add(new Border { Background = Look.Card, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 4, 14, 4), Child = rows });
             cards.Children.Add(group);
             return rows;
+        }
+
+        FrameworkElement OtherComputer()
+        {
+            var labels = new StackPanel();
+            labels.Children.Add(Look.Text(T("Other computer", "另一台电脑")));
+            labels.Children.Add(linkState);
+            return labels;
         }
 
         static Grid Line(string name, FrameworkElement control, string hint = null)
@@ -367,7 +384,7 @@ namespace HubClip
             };
             var field = new TextBox
             {
-                Width = 46, MaxLength = 8, Padding = new Thickness(4, 3, 4, 3), TextAlignment = TextAlignment.Right,
+                Width = 46, FontSize = 14, MaxLength = 8, Padding = new Thickness(5, 6, 5, 6), TextAlignment = TextAlignment.Right,
                 Text = value.ToString(CultureInfo.InvariantCulture), Background = Look.Paper, Foreground = Look.Ink(),
                 CaretBrush = Look.Ink(), BorderBrush = Look.Ink(0.22), Margin = new Thickness(8, 0, 4, 0), Template = fieldLook,
             };
@@ -409,7 +426,7 @@ namespace HubClip
 
         static readonly ControlTemplate fieldLook = (ControlTemplate)Look.Parse(@"
 <ControlTemplate TargetType='TextBox'>
-  <Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='{TemplateBinding Padding}'>
+  <Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1'>
     <ScrollViewer x:Name='PART_ContentHost'/>
   </Border>
 </ControlTemplate>");

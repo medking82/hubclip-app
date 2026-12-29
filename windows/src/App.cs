@@ -24,7 +24,7 @@ namespace HubClip
                 app.Startup += (s, e) => Snapshot.Draw(arguments[1]);
                 return app.Run();
             }
-            // Starting it again opens the panel of the one that runs.
+            // Starting it again reveals the wizard or panel of the one that runs.
             using (var gate = new Mutex(false, WindowsInstall.InstallLock))
             {
                 if (!WindowsInstall.Take(gate, 0)) return 0;
@@ -58,12 +58,40 @@ namespace HubClip
             Words.Speak(Core.State.Preferences.Language);
             var panel = new Panel();
             Settings settings = null;
-            void Used(object sender, DependencyPropertyChangedEventArgs e) => Core.Used(panel.IsVisible || settings?.IsVisible == true);
+            var setup = new SetupModel(Core.AskSetup);
+            SetupWindow wizard = null;
+            var reopenSetup = false;
+            Item? reopenAt = null;
+            void UpdateUsed() => Core.Used(panel.IsVisible || settings?.IsVisible == true || wizard?.IsVisible == true);
+            void Used(object sender, DependencyPropertyChangedEventArgs e) => UpdateUsed();
+            void OpenSetup(Item? item)
+            {
+                if (wizard == null)
+                {
+                    setup.Open(item);
+                    if (!setup.IsOpen)
+                    {
+                        reopenSetup = true;
+                        reopenAt = item;
+                        return;
+                    }
+                    wizard = new SetupWindow(setup);
+                    wizard.IsVisibleChanged += Used;
+                    wizard.Closed += (s, e) => { wizard = null; UpdateUsed(); };
+                }
+                else if (item != null) setup.Open(item);
+                wizard.Reveal();
+            }
+            void Reveal()
+            {
+                if (wizard != null) wizard.Reveal();
+                else panel.Reveal();
+            }
             void OpenSettings()
             {
                 if (settings == null)
                 {
-                    settings = new Settings(panel.Tint, panel.Preview);
+                    settings = new Settings(panel.Tint, panel.Preview, openSetup: OpenSetup);
                     settings.IsVisibleChanged += Used;
                 }
                 settings.Show();
@@ -72,14 +100,26 @@ namespace HubClip
             }
             void Quit()
             {
+                reopenSetup = false;
+                setup.Finish();
                 settings?.Finish();
                 app.Shutdown();
             }
+            setup.Changed += () =>
+            {
+                if (!reopenSetup || setup.Locked) return;
+                reopenSetup = false;
+                OpenSetup(reopenAt);
+            };
             panel.IsVisibleChanged += Used;
             panel.Settings = OpenSettings;
             var tray = new Tray(panel, OpenSettings, Quit);
-            Core.Updated += () => { if (Words.Speak(Core.State.Preferences.Language)) panel.Speak(); };
-            var opening = ThreadPool.RegisterWaitForSingleObject(show, (o, timedOut) => app.Dispatcher.BeginInvoke(new Action(panel.Reveal)), null, -1, false);
+            Core.Updated += () =>
+            {
+                if (Words.Speak(Core.State.Preferences.Language)) panel.Speak();
+                wizard?.Speak();
+            };
+            var opening = ThreadPool.RegisterWaitForSingleObject(show, (o, timedOut) => app.Dispatcher.BeginInvoke(new Action(Reveal)), null, -1, false);
             var quitting = ThreadPool.RegisterWaitForSingleObject(quit, (o, timedOut) => app.Dispatcher.BeginInvoke(new Action(Quit)), null, -1, true);
             app.Exit += (s, e) => { opening.Unregister(null); quitting.Unregister(null); tray.Dispose(); };
 
@@ -92,8 +132,11 @@ namespace HubClip
             };
             var registered = Native.RegisterHotKey(IntPtr.Zero, 1, 0x4003, 0x56);
             if (Core.Problem != null) Notice.Show(Core.Problem);
-            else if (!registered)
-                Notice.Show(Words.T("Ctrl+Alt+V is taken by another program.", "Ctrl+Alt+V 已被别的程序占用。"));
+            else
+            {
+                if (!registered) Notice.Show(Words.T("Ctrl+Alt+V is taken by another program.", "Ctrl+Alt+V 已被别的程序占用。"));
+                if (Core.State.NeedsSetup) OpenSetup(null);
+            }
         }
     }
 }

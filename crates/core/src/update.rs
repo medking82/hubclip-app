@@ -91,7 +91,7 @@ impl Updater {
                 continue;
             }
             if let Err(e) = self.look(host, asked) {
-                eprintln!("update: {e:#}");
+                crate::log!("update: {e:#}");
                 host.changed(&Status::Failed(format!("{e:#}")));
             }
         }
@@ -123,7 +123,7 @@ impl Updater {
             host.changed(&Status::Waiting(release.version.clone()));
             asked = self.asked(Duration::from_secs(30));
         }
-        eprintln!("update: installing {}", release.version);
+        crate::log!("update: installing {}", release.version);
         host.changed(&Status::Installing(release.version.clone()));
         install(&file)?;
         // The new version takes over from here.

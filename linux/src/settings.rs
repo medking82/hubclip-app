@@ -1,9 +1,13 @@
+#[path = "settings_screens.rs"]
+mod screens;
+
 use crate::Window;
 use crate::service;
 use crate::words::t;
 use adw::prelude::*;
 use gtk::glib;
 use hubclip_core::local::{Language, Preferences, Request};
+use hubclip_core::setup::Item;
 use std::cell::Cell;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -52,6 +56,14 @@ pub fn show(window: &Rc<Window>) {
         ))
         .active(now.skips_private)
         .build();
+    let at_login = adw::SwitchRow::builder()
+        .title(t("Clear at Login", "登录时清空"))
+        .subtitle(t(
+            "After each login or restart the history starts empty. Pinned items stay.",
+            "每次登录或重启电脑后，历史从零开始。固定的会保留。",
+        ))
+        .active(now.clears_at_login)
+        .build();
     let forget = gtk::Button::builder()
         .label(t("Clear All but Pinned", "清空（保留固定的）"))
         .css_classes(["flat", "error", "forget"])
@@ -89,8 +101,11 @@ pub fn show(window: &Rc<Window>) {
         .build();
     clips.add(&limit_row);
     clips.add(&private);
+    clips.add(&at_login);
+    clips.add(&other_computer(window));
     clips.add(&forget_row);
     let page = adw::PreferencesPage::new();
+    page.add(&screens::live(window));
     page.add(&look);
     page.add(&clips);
     page.add(&login(window));
@@ -102,18 +117,35 @@ pub fn show(window: &Rc<Window>) {
         updates.add(&version);
         page.add(&updates);
     }
-    let dialog = adw::PreferencesDialog::builder()
-        .title(t("Settings", "设置"))
-        .content_width(460)
+    let setup = adw::PreferencesGroup::new();
+    let setup_row = adw::ActionRow::builder()
+        .title(t("Setup", "设置向导"))
         .build();
-    dialog.add(&page);
+    let open = gtk::Button::builder()
+        .label(t("Open", "打开"))
+        .valign(gtk::Align::Center)
+        .css_classes(["pill-button"])
+        .build();
+    let app = window
+        .window
+        .application()
+        .and_downcast::<adw::Application>();
+    open.connect_clicked(move |_| {
+        if let Some(app) = &app {
+            crate::wizard::open(app);
+        }
+    });
+    setup_row.add_suffix(&open);
+    setup_row.set_activatable_widget(Some(&open));
+    setup.add(&setup_row);
+    page.add(&setup);
+    let dialog = dialog(&page);
 
     let me = window.clone();
     opacity.connect_value_changed(move |a| me.set_tint(1.0 - a.value() / 100.0));
     let me = window.clone();
     forget.connect_clicked(move |_| {
-        me.send(Request::Clear);
-        me.toast(t("Cleared", "已清空"));
+        me.forget();
     });
     let me = window.clone();
     look_now.connect_clicked(move |_| me.send(Request::Update));
@@ -136,6 +168,7 @@ pub fn show(window: &Rc<Window>) {
             limit: limit.value().round() as usize,
             transparency: (100.0 - opacity.value().round()) / 100.0,
             skips_private: private.is_active(),
+            clears_at_login: at_login.is_active(),
             updates: automatic.is_active(),
             language: LANGUAGES[language.selected() as usize % LANGUAGES.len()],
         };
@@ -150,6 +183,107 @@ pub fn show(window: &Rc<Window>) {
         }
     });
     dialog.present(Some(&window.window));
+}
+
+fn dialog(page: &adw::PreferencesPage) -> adw::PreferencesDialog {
+    let dialog = adw::PreferencesDialog::builder()
+        .title(t("Settings", "设置"))
+        .content_width(460)
+        .content_height(560)
+        .build();
+    dialog.add_css_class("hc-settings");
+    dialog.add(page);
+    dialog
+}
+
+pub(crate) fn snapshot(screens: &[hubclip_core::local::ScreenInfo]) -> adw::PreferencesDialog {
+    let page = adw::PreferencesPage::new();
+    page.add(&self::screens::snapshot(screens));
+    let clips = adw::PreferencesGroup::builder()
+        .title(t("Clipboard", "剪贴板"))
+        .build();
+    clips.add(&other_computer_row().0);
+    page.add(&clips);
+    for (group, title, subtitle) in [
+        (
+            t("System", "系统"),
+            t("Open at Login", "登录时打开"),
+            t(
+                "When off, HubClip runs once you open it.",
+                "关掉后，打开 HubClip 时它才运行。",
+            ),
+        ),
+        (
+            t("Updates", "更新"),
+            t("Update Automatically", "自动更新"),
+            t(
+                "Installs new versions while you are not using HubClip.",
+                "在你没有使用 HubClip 时安装新版本。",
+            ),
+        ),
+    ] {
+        let section = adw::PreferencesGroup::builder().title(group).build();
+        section.add(
+            &adw::SwitchRow::builder()
+                .title(title)
+                .subtitle(subtitle)
+                .active(true)
+                .build(),
+        );
+        page.add(&section);
+    }
+    dialog(&page)
+}
+
+/// Shown once another computer is linked. Another one can be linked beside it.
+fn other_computer(window: &Rc<Window>) -> adw::ActionRow {
+    let (row, add) = other_computer_row();
+    let app = window
+        .window
+        .application()
+        .and_downcast::<adw::Application>();
+    add.connect_clicked(move |_| {
+        if let Some(app) = &app {
+            crate::wizard::open_at(app, Some(Item::Peer));
+        }
+    });
+    let me = window.clone();
+    let shown = row.downgrade();
+    let show = move || {
+        let Some(row) = shown.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        let linked = me.linked();
+        row.set_visible(linked.is_some());
+        row.set_subtitle(connection(linked == Some(true)));
+        glib::ControlFlow::Continue
+    };
+    show();
+    glib::timeout_add_local(std::time::Duration::from_millis(500), show);
+    row
+}
+
+fn connection(linked: bool) -> &'static str {
+    if linked {
+        t("Connected", "已连接")
+    } else {
+        t("Not connected", "未连接")
+    }
+}
+
+fn other_computer_row() -> (adw::ActionRow, gtk::Button) {
+    let add = gtk::Button::builder()
+        .label(t("Add Another", "再加一台"))
+        .valign(gtk::Align::Center)
+        .css_classes(["pill-button"])
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(t("Other Computer", "另一台电脑"))
+        .subtitle(connection(true))
+        .build();
+    row.add_suffix(&add);
+    row.set_activatable_widget(Some(&add));
+    (row, add)
 }
 
 /// Shown once systemd has said how things are. Works at once, not on closing.

@@ -3,7 +3,9 @@
 # HubClip guide
 
 - [Open and paste](#open-and-paste)
+- [Set up with the wizard](#set-up-with-the-wizard)
 - [Let the TV follow the button](#let-the-tv-follow-the-button)
+- [Let a monitor follow the button](#let-a-monitor-follow-the-button)
 - [Share the clipboard between the computers](#share-the-clipboard-between-the-computers)
 - [Permissions you are asked for](#permissions-you-are-asked-for)
 - [Privacy](#privacy)
@@ -22,15 +24,32 @@
 
 The last 5 to 200 copies are kept; choose how many in the settings. Pinned ones always stay.
 
+**Clear** empties the history and what is on the clipboard right now, on both computers and without asking first. If the other computer is not connected, it is cleared once it is. It needs HubClip 0.4.0 or newer on both. Pinned items stay on the computer where you pinned them.
+
+After each login or restart the history on that computer starts empty, apart from pinned items. Nothing copied before comes back from the other computer, which keeps its own history. Locking the screen, or HubClip updating itself, clears nothing. To keep the history, turn off Clear at login in the settings.
+
 To have HubClip start with your Mac, turn on Open at login in its settings. On Ubuntu it does so by itself; to stop that, turn off Open at Login in its settings. On Windows you choose when you install it, and can change it in the settings.
 
 ![HubClip on a Mac, in light and dark](images/mac-en.png)
 
 ![HubClip on Ubuntu, in light and dark](images/ubuntu-en.png)
 
-## Before you set up: the terminal and the settings file
+## Set up with the wizard
 
-Both features below need the terminal and a settings file. Each computer has its own settings file.
+The wizard opens by itself on a computer where nothing is set up yet. To open it later, choose Open next to Setup in HubClip's settings. You can skip any step.
+
+1. **On the first computer,** have the TV on and its remote at hand. HubClip finds the TV; choose Allow on the TV, then confirm the HDMI input. If the TV is not found, type its address, which its network settings show.
+2. Press the hub's button four times when asked, so that HubClip knows it. Both computers must be on and joined to the hub.
+3. The wizard then shows six digits. They work once, for ten minutes.
+4. **On the other computer,** open HubClip, choose Join the other computer and type the digits. The TV and button settings come along, and both start sharing the clipboard. The TV asks once more; choose Allow.
+
+Both computers need HubClip 0.4.0 or later and must be in the same network. If Windows asks whether HubClip may use the network, choose Allow.
+
+The sections below describe the same setup by hand, with a text file. You do not need them if the wizard worked.
+
+## Setting up by hand: the terminal and the settings file
+
+Setting up by hand needs the terminal and a settings file. Each computer has its own settings file.
 
 1. Open Terminal. On a Mac it is in Applications, Utilities; on Ubuntu it is in the app list.
 2. Paste this and press Return. It creates the settings file, leaves an existing one as it is, and opens it in a text editor.
@@ -49,11 +68,11 @@ Both features below need the terminal and a settings file. Each computer has its
 
 Changes count once you save the file and restart HubClip. On a Mac, quit HubClip and open it again. On Ubuntu, run `systemctl --user restart hubclip` in the terminal.
 
-**On Windows** you need no terminal. Right-click the HubClip icon near the clock, choose Settings, then Open Settings Folder. If there is no file called `config.toml`, create it with Notepad; choose All files when you save, so that it does not become `config.toml.txt`. To restart HubClip, right-click the icon, choose Quit HubClip, and open it again from the Start menu. Both features below are untested on Windows.
+**On Windows** you need no terminal. Right-click the HubClip icon near the clock, choose Settings, then Open Settings Folder. If there is no file called `config.toml`, create it with Notepad; choose All files when you save, so that it does not become `config.toml.txt`. To restart HubClip, right-click the icon, choose Quit HubClip, and open it again from the Start menu.
 
 ## Let the TV follow the button
 
-Do this on both computers.
+The [wizard](#set-up-with-the-wizard) does this for you. By hand, do this on both computers.
 
 1. Add these lines to the settings file, with your TV's name or IP address and the HDMI input this computer is plugged into. The TV shows its IP address in its network settings.
 
@@ -81,9 +100,19 @@ Do this on both computers.
 
 3. Restart HubClip and try the button on the hub.
 
+## Let a monitor follow the button
+
+Ordinary monitors can follow the hub button on Ubuntu. This is experimental and hasn't been tried on a real monitor yet. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked. For now the other computer has to run Ubuntu too. Open Settings → Screens → Add a Screen to find it again.
+
 ## Share the clipboard between the computers
 
 The computers recognise each other by a key file that both have. **Anyone with this file can join your clipboard**, so do not send it by mail or chat.
+
+The [wizard](#set-up-with-the-wizard) does this for you with six digits.
+
+If one computer starts either of two systems, such as Ubuntu and Windows, link each of them once with the wizard. For the second one, click Add Another in the settings under Clipboard to get new digits, and type them on the other system. HubClip remembers both and connects to the one that is running. It keeps the four computers or systems linked last. Press Clear while one of them is off, and that one is cleared when it next connects. This needs HubClip 0.4.0 or newer on the computer that remembers them.
+
+By hand:
 
 1. On one computer, run this in the terminal. It creates the key file `~/.config/hubclip/clipboard-key`.
 
@@ -99,7 +128,7 @@ The computers recognise each other by a key file that both have. **Anyone with t
    ~/.local/bin/hubclip new-clipboard-key
    ```
 
-   The Windows version cannot create the key yet, so do this on the Mac or the Ubuntu computer.
+   On Windows there is no command for this. Use the wizard, or do this step on the Mac or the Ubuntu computer.
 
 2. Copy the file to the same place on the other computer, with a USB stick or `scp`. Delete it from the stick afterwards. `.config` is a hidden folder: press Command+Shift+. in the Mac's Finder, or Ctrl+H in Ubuntu's Files, to see it. On Windows the file belongs in the settings folder, `%APPDATA%\HubClip`.
 3. On only one of the two, add the other computer's name or IP address to the settings file:
@@ -127,8 +156,8 @@ Without the paste permission HubClip only copies, and you press the paste shortc
 
 - HubClip has no account, no server and no usage statistics. It talks only to your TV and your other computer, and to GitHub when it looks for a new version.
 - What travels between the computers is encrypted, and only a computer with your key can join.
-- **The history on disk is not encrypted.** Its files can be read only by your own account.
-- Copies that a password manager marks as private are not recorded. A password copied from anywhere else is recorded like any text.
+- **The history on disk is not encrypted.** Its files can be read only by your own account. It is cleared when HubClip starts after a login, so while the computer is off it is still on the disk; press Clear before you shut down if that matters. Pinned items are never cleared by themselves, so do not pin a password.
+- Copies that a password manager marks as private are not recorded. A password copied from anywhere else is recorded like any text, until the history is cleared.
 
 ## Updating and removing
 
@@ -181,6 +210,6 @@ HubClip's Windows installer is not signed yet, so Windows does not know who made
 |---|---|
 | Mac | Apple silicon, macOS 14 or later. Tried only on macOS 27.3. |
 | Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. |
-| Windows | Beta. 64-bit Windows 11, tried on one laptop, without a hub, a TV or a second computer. |
+| Windows | Beta. 64-bit Windows 11, tried on two computers, one of them with a hub, a TV and a Mac beside it. Going away and back within a few seconds has only been simulated. |
 | Hub | Tried only with the UGREEN CM691. Another hub that switches the same way may work once its model is described in the settings file; see [Other hubs](DEVELOPING.md#other-hubs). |
-| TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs and computer monitors do not work yet. |
+| TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs do not work yet. |

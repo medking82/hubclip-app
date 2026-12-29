@@ -4,7 +4,7 @@ The Rust core (`crates/core`) is shared by every system. `crates/cli` is the com
 
 ## What counts as a button press
 
-While the hub serves the other computer it leaves a small data-link device on this one. A press removes that device and brings the whole hub up within about half a second. HubClip acts only on that sequence. Starting the computer, plugging in a cable, or waking from sleep only sets a new baseline. See `crates/core/src/detector.rs`.
+While the hub serves the other computer it leaves a small data-link device on this one. A press removes that device and brings the whole hub up within about half a second. HubClip acts only on that sequence. Someone who presses again within a few seconds can be faster than the link device, above all on Windows. So each computer tells the other over the clipboard link when the hub has left it, and a hub that then arrives counts as a press too. Without that link such a quick return does not switch the TV. Starting the computer, plugging in a cable, or waking from sleep only sets a new baseline. See `crates/core/src/detector.rs`.
 
 Each computer switches the TV only to its own input. If the computer you switch to is off, or the TV is off, the picture stays as it is.
 
@@ -56,6 +56,15 @@ Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it
 
 - **Mac.** A second copy asks the first to open its panel and quits. A new version also ends a running 0.2.0 or older, which takes no lock.
 - **Ubuntu.** A second `hubclip run` stops with a message. GTK keeps the window to one: starting it again brings it to the front, or closes it if it is already in use, which is how Ctrl+Alt+V works. `hubclip-window --open`, `--settings` and `--quit` are what the menu of the icon in the top bar asks for; `crates/cli/src/tray.rs` puts it there from the service, so it stays when the window closes. Quit ends the service too, and opening the window starts it again. The installer ends a window left over from the old version.
+
+## Clearing the history
+
+`History::clear` in `crates/core/src/clipboard.rs` keeps pinned entries, deletes the others with their pictures, and writes the time to `cleared`. Nothing copied up to that time is taken from the other computer afterwards. If the clock turns out to have been ahead, `cleared` also notes when that was found: copies from then on count as new, and anything dated later than the present is still refused.
+
+A copy may be on its way into the history while it is cleared. So whoever watches the clipboard calls `Service::reading` first, then looks for a queued `Board::clear`, then reads. What was read before clearing is dropped.
+
+- **Clear** also empties the system's clipboard and has the other computer do the same, through the message `Clear` in `sync.rs`. Until that computer confirms, the file `links` says that it still owes this, so it survives a broken link and a restart. Each linked computer has its own entry, so one that is off is asked when it next connects. Versions without the capability `hubclip:clear:1` are not asked until they are updated.
+- **After a login** only this computer is cleared, when HubClip starts. `crates/core/src/login.rs` says which login it is: on Ubuntu the boot and logind's desktop session, on the Mac the boot and the security session, on Windows the time of the login. The file `login` holds the last one seen. An update, a crash or unlocking the screen changes none of them. The first start of a version that has this only notes the login.
 
 ## Starting at login on the Mac
 

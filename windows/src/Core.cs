@@ -48,7 +48,7 @@ namespace HubClip
         public int Limit = 200;
         public string Language = "System";
         public double Transparency = 0.3;
-        public bool SkipsPrivate = true, Updates = true;
+        public bool SkipsPrivate = true, ClearsAtLogin = true, Updates = true;
 
         public Preferences Clone() => (Preferences)MemberwiseClone();
     }
@@ -57,8 +57,8 @@ namespace HubClip
     sealed class State
     {
         public List<Clip> Clips = new List<Clip>();
-        public string Folder = "", Name = "", Version = "", Side;
-        public bool Tv;
+        public string Folder = "", Name = "", Version = "", Side, TvName;
+        public bool Tv, NeedsSetup;
         public bool? TvReachable, Linked;
         public Preferences Preferences = new Preferences();
         /// As the core names it: a word, or a word with a detail. Null if this
@@ -79,6 +79,8 @@ namespace HubClip
         static extern IntPtr hubclip_start(Changed changed);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         static extern IntPtr hubclip_ask(byte[] request);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        static extern IntPtr hubclip_example(byte[] request);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         static extern void hubclip_free(IntPtr text);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -135,12 +137,21 @@ namespace HubClip
         /// Done once it is on the clipboard.
         public static Task Copy(Clip clip) => Run(Name("Copy", clip.Id));
 
+        /// Wizard answers can contain digits, so they stay out of the app's state.
+        public static Task<SetupView> AskSetup(object ask) =>
+            Task.Run(() => SetupView.Read(Exchange(Name("Setup", ask), hubclip_ask)));
+
+        /// For drawing the wizard without starting the core.
+        public static SetupView Example(Step step, bool joined, string tv, string peer) =>
+            SetupView.Read(Exchange(new { step = step.ToString(), joined, tv, peer }, hubclip_example));
+
         public static Task Prefer(Preferences p) => Run(Name("Prefer", new Dictionary<string, object>
         {
             ["limit"] = p.Limit,
             ["language"] = p.Language,
             ["transparency"] = p.Transparency,
             ["skips_private"] = p.SkipsPrivate,
+            ["clears_at_login"] = p.ClearsAtLogin,
             ["updates"] = p.Updates,
         }));
 
@@ -163,13 +174,15 @@ namespace HubClip
             }));
         }
 
-        static State Ask(object request)
+        static State Ask(object request) => Read(Exchange(request, hubclip_ask));
+
+        static Dictionary<string, object> Exchange(object request, Func<byte[], IntPtr> call)
         {
             var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            var text = Take(hubclip_ask(Encoding.UTF8.GetBytes(json.Serialize(request) + "\0")));
+            var text = Take(call(Encoding.UTF8.GetBytes(json.Serialize(request) + "\0")));
             var answer = (Dictionary<string, object>)json.DeserializeObject(text);
             if (answer.TryGetValue("Err", out var error)) throw new InvalidOperationException((string)error);
-            return Read((Dictionary<string, object>)answer["Ok"]);
+            return (Dictionary<string, object>)answer["Ok"];
         }
 
         static void Show(State state, string problem)
@@ -196,6 +209,8 @@ namespace HubClip
         static State Read(Dictionary<string, object> s)
         {
             var p = (Dictionary<string, object>)s["preferences"];
+            s.TryGetValue("needs_setup", out var needsSetup);
+            s.TryGetValue("tv_name", out var tvName);
             return new State
             {
                 Clips = ((object[])s["entries"]).Cast<Dictionary<string, object>>().Select(ReadClip).ToList(),
@@ -203,6 +218,8 @@ namespace HubClip
                 Name = (string)s["name"],
                 Side = (string)s["side"],
                 Tv = (bool)s["follows"],
+                NeedsSetup = needsSetup is bool needed && needed,
+                TvName = (string)tvName,
                 TvReachable = (bool?)s["tv_reachable"],
                 Linked = (bool?)s["linked"],
                 Version = (string)s["version"],
@@ -213,6 +230,7 @@ namespace HubClip
                     Language = (string)p["language"],
                     Transparency = Convert.ToDouble(p["transparency"]),
                     SkipsPrivate = (bool)p["skips_private"],
+                    ClearsAtLogin = (bool)p["clears_at_login"],
                     Updates = (bool)p["updates"],
                 },
             };

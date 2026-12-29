@@ -20,13 +20,15 @@ final class HubModel {
     private(set) var busy = false
     /// False if no TV is set up.
     private(set) var follows = true
+    private(set) var name = "LG TV"
 
     struct Failure: Error { let reason: String }
 
-    init() {
-        do {
-            follows = try start(listener: Relay { [weak self] in self?.apply($0) })
-        } catch {
+    func start(core: Result<Core, Error>) {
+        switch core {
+        case let .success(core):
+            core.start(listener: Relay { [weak self] in self?.apply($0) })
+        case let .failure(error):
             problem = describe(error)
         }
     }
@@ -56,6 +58,11 @@ final class HubModel {
     private func apply(_ update: Update) {
         switch update {
         case let .side(side): self.side = side
+        case let .starting(follows, name):
+            self.follows = follows
+            self.name = name ?? "LG TV"
+            television = .connecting
+            if !follows { side = nil }
         case .tvConnected: television = .connected
         case let .tvUnreachable(reason): television = .unreachable(reason)
         case let .followed(switched, milliseconds):

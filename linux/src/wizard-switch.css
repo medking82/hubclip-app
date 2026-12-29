@@ -1,0 +1,24 @@
+.login-drawing .login {
+  border-radius: 14px;
+  min-width: 46px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: @hc_soft;
+  box-shadow: none;
+}
+.login-drawing .login:checked { background: @hc_main; }
+.login-drawing .login slider {
+  min-width: 15px;
+  min-height: 20px;
+  margin: 4px;
+  border: 0;
+  opacity: 0;
+}
+.login-drawing .login-knob { background: @hc_ink; border-radius: 10px; }
+.login-drawing.on .login-knob { background: @hc_onmain; transform: translateX(18px); }
+.motion .login-drawing .login-knob { transition: transform 420ms cubic-bezier(.3,1.5,.5,1); }
+.login-drawing .login image { -gtk-icon-size: 1px; opacity: 0; }
+.dark .login-drawing .login { background: @hc_soft_dark; }
+.dark .login-drawing .login-knob { background: @hc_ink_dark; }
+.dark .login-drawing .login:checked { background: @hc_main; }

@@ -3,10 +3,10 @@
 use crate::linux::Clipboard;
 use crate::tray;
 use anyhow::{Context, Result, anyhow};
-use hubclip_core::config::Config;
+use hubclip_core::live::Live;
 use hubclip_core::service::{Service, Status};
 use hubclip_core::socket;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use std::{env, fs, thread};
@@ -14,17 +14,17 @@ use std::{env, fs, thread};
 const RESTART: Duration = Duration::from_secs(5);
 
 /// Runs for good, starting again after a failure.
-pub fn run(config: &Config, status: &Status) {
+pub fn run(live: &Arc<Live>, settings_dir: &Path, status: &Status) {
     let service = loop {
-        match open(config) {
+        match open(live.clone()) {
             Ok(service) => break Arc::new(service),
             Err(e) => retry(&e),
         }
     };
-    service.share(&config.clipboard);
     thread::scope(|s| {
+        s.spawn(|| service.share(settings_dir));
         s.spawn(|| service.update(status));
-        s.spawn(|| tray::run(&service, status, config.tv.enabled));
+        s.spawn(|| tray::run(&service, status));
         s.spawn(|| {
             loop {
                 let answer = |request| {
@@ -43,25 +43,25 @@ pub fn run(config: &Config, status: &Status) {
         loop {
             let result = Clipboard::open(service.skips_private()).and_then(|(clipboard, s)| {
                 service.set_board(Box::new(s));
-                clipboard.run(&|copied| service.keep(copied))
+                clipboard.run(&|| service.reading())
             });
             retry(&result.err().unwrap_or_else(|| anyhow!("the desktop ended")));
         }
     });
 }
 
-fn open(config: &Config) -> Result<Service> {
+fn open(live: Arc<Live>) -> Result<Service> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME is not set")?);
     let name = fs::read_to_string("/etc/hostname");
     Service::open(
         home.join(".local/share/hubclip/clipboard"),
         name.map_or("PC".into(), |name| name.trim().to_owned()),
-        config.tv.clone(),
+        live,
         || {},
     )
 }
 
 fn retry(e: &anyhow::Error) {
-    eprintln!("clipboard: {e:#}; trying again in 5 s");
+    hubclip_core::log!("clipboard: {e:#}; trying again in 5 s");
     thread::sleep(RESTART);
 }

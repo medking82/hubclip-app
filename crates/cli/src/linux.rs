@@ -3,8 +3,8 @@
 //! GNOME lets a background program watch the clipboard only through X11, which
 //! it keeps in step with Wayland apps.
 use anyhow::{Context, Result, ensure};
-use hubclip_core::service::{Board, Copied};
-use std::collections::HashMap;
+use hubclip_core::service::{Board, Copied, Keep};
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -25,15 +25,32 @@ const LIMIT: usize = hubclip_core::clipboard::MAX_IMAGE;
 /// Larger content goes in steps of this size (the INCR part of ICCCM).
 const STEP: usize = 200_000;
 
+/// What to put there, or None to empty it.
+type Job = Option<Copied>;
+
 /// Puts things on the clipboard from another thread.
 pub struct Setter {
-    queue: Sender<Copied>,
+    queue: Sender<Job>,
     wake: UnixStream,
 }
 
 impl Board for Setter {
     fn set(&self, content: Copied) -> Result<()> {
-        self.queue.send(content).ok().context("the desktop ended")?;
+        self.offer(content)
+    }
+
+    fn offer(&self, content: Copied) -> Result<()> {
+        self.enqueue(Some(content))
+    }
+
+    fn clear(&self) -> Result<()> {
+        self.enqueue(None)
+    }
+}
+
+impl Setter {
+    fn enqueue(&self, job: Job) -> Result<()> {
+        self.queue.send(job).ok().context("the desktop ended")?;
         let _ = (&self.wake).write(&[0]);
         Ok(())
     }
@@ -53,7 +70,9 @@ pub struct Clipboard {
     x: RustConnection,
     window: Window,
     atoms: Atoms,
-    queue: Receiver<Copied>,
+    queue: Receiver<Job>,
+    /// Taken from the queue, but not done yet.
+    waiting: VecDeque<Job>,
     wake: UnixStream,
     skips_private: Arc<AtomicBool>,
     /// Another program copied something that is not read yet.
@@ -105,6 +124,7 @@ impl Clipboard {
             window,
             atoms,
             queue,
+            waiting: VecDeque::new(),
             wake: ours,
             skips_private,
             changed: false,
@@ -114,21 +134,36 @@ impl Clipboard {
         Ok((clipboard, setter))
     }
 
-    /// Calls `copied` for each thing other programs copy. Ends with the desktop.
-    pub fn run(mut self, copied: &dyn Fn(Copied)) -> Result<()> {
+    /// Calls `reading` before it reads what another program copied, and gives
+    /// the result what it read. Ends with the desktop.
+    pub fn run<'a>(mut self, reading: &dyn Fn() -> Keep<'a>) -> Result<()> {
         loop {
             self.x.flush()?;
             if let Some(event) = self.x.poll_for_event()? {
                 self.handle(&event);
             } else if std::mem::take(&mut self.changed) {
-                match self.read() {
-                    Ok(Some(content)) => copied(content),
-                    Ok(None) => {}
-                    Err(e) => eprintln!("clipboard: not read: {e:#}"),
+                let keep = reading();
+                self.waiting.extend(self.queue.try_iter());
+                if let Some(clear) = self.waiting.iter().rposition(Option::is_none) {
+                    // What is there now is to go, so it is not read.
+                    self.waiting.drain(..clear);
+                    continue;
                 }
-            } else if let Ok(content) = self.queue.try_recv() {
+                match self.read() {
+                    Ok(Some(content)) => keep(content),
+                    Ok(None) => {}
+                    Err(e) => hubclip_core::log!("clipboard: not read: {e:#}"),
+                }
+            } else if let Some(job) = self
+                .waiting
+                .pop_front()
+                .or_else(|| self.queue.try_recv().ok())
+            {
+                // GNOME puts back what was there if the clipboard has no owner,
+                // so emptying it means an empty text.
+                let content = job.unwrap_or_else(|| Copied::Text(String::new()));
                 if let Err(e) = self.offer(content) {
-                    eprintln!("clipboard: not set: {e:#}");
+                    hubclip_core::log!("clipboard: not set: {e:#}");
                 }
             } else {
                 self.sleep(-1)?;
@@ -414,17 +449,36 @@ mod tests {
         let (b, set_b) = Clipboard::open(Arc::new(AtomicBool::new(true))).unwrap();
         let (tx, rx) = mpsc::channel();
         let from_a = tx.clone();
-        thread::spawn(move || a.run(&|c| from_a.send(("a", c)).unwrap()));
-        thread::spawn(move || b.run(&|c| tx.send(("b", c)).unwrap()));
+        thread::spawn(move || a.run(&|| Box::new(|c| from_a.send(("a", c)).unwrap())));
+        // Clears between noticing a copy and reading it.
+        let clearing = Arc::new(AtomicBool::new(false));
+        let clears = clearing.clone();
+        thread::spawn(move || {
+            b.run(&|| {
+                if clears.swap(false, Ordering::Relaxed) {
+                    set_b.clear().unwrap();
+                }
+                Box::new(|c| tx.send(("b", c)).unwrap())
+            })
+        });
         let next = || rx.recv_timeout(Duration::from_secs(3)).unwrap();
 
         set_a.set(Copied::Text("会议 3 点".into())).unwrap();
         assert!(matches!(next(), ("b", Copied::Text(t)) if t == "会议 3 点"));
         // Large enough to go in steps, and an exact number of them.
         let png: Vec<u8> = (0..STEP * 5).map(|i| (i % 251) as u8).collect();
-        set_b.set(Copied::Png(png.clone())).unwrap();
-        assert!(matches!(next(), ("a", Copied::Png(p)) if p == png));
+        set_a.set(Copied::Png(png.clone())).unwrap();
+        assert!(matches!(next(), ("b", Copied::Png(p)) if p == png));
+        // Emptied, it holds nothing to paste, and that is no copy either.
+        set_a.set(Copied::Text("password".into())).unwrap();
+        assert!(matches!(next(), ("b", Copied::Text(t)) if t == "password"));
+        set_a.clear().unwrap();
         // Neither records what it put there itself.
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        clearing.store(true, Ordering::Relaxed);
+        set_a.set(Copied::Text("password".into())).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        set_a.set(Copied::Text("later".into())).unwrap();
+        assert!(matches!(next(), ("b", Copied::Text(t)) if t == "later"));
     }
 }

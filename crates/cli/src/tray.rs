@@ -16,17 +16,20 @@ const GOODBYE: Duration = Duration::from_secs(2);
 
 /// Shows the icon for as long as the service runs. A desktop without a place
 /// for it only leaves it out; one that starts later still gets it.
-pub fn run(service: &Service, status: &Status, follows: bool) {
-    let now = || Tray {
+pub fn run(service: &Service, status: &Status) {
+    let now = || {
         // Without a TV the hub's lights say nothing of use.
-        side: status.side().filter(|_| follows),
-        follows,
-        chinese: chinese(service.language()),
+        let follows = service.follows();
+        Tray {
+            side: status.side().filter(|_| follows),
+            follows,
+            chinese: chinese(service.language()),
+        }
     };
     let mut shown = now();
     let handle = match shown.clone().assume_sni_available(true).spawn() {
         Ok(handle) => handle,
-        Err(e) => return eprintln!("tray: {e}"),
+        Err(e) => return hubclip_core::log!("tray: {e}"),
     };
     while !handle.is_stopped() {
         thread::sleep(LOOK);
@@ -123,7 +126,9 @@ fn start(what: Option<&str>, token: Option<String>) -> Option<Child> {
         command.env("XDG_ACTIVATION_TOKEN", token);
     }
     let child = command.spawn();
-    child.map_err(|e| eprintln!("tray: the window: {e}")).ok()
+    child
+        .map_err(|e| hubclip_core::log!("tray: the window: {e}"))
+        .ok()
 }
 
 /// Ends the window and the service. systemd leaves a service alone that ended

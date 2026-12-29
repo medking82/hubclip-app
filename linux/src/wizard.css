@@ -1,0 +1,116 @@
+/* Named colours also work on the GTK 4.14 used by the Ubuntu 24.04 build. */
+@define-color hc_win #fafafa;
+@define-color hc_ink #1b1c1e;
+@define-color hc_dim #4b4d51;
+@define-color hc_soft rgba(27,28,30,.1);
+@define-color hc_softer rgba(27,28,30,.055);
+@define-color hc_edge rgba(27,28,30,.14);
+@define-color hc_blue #2a7de1;
+@define-color hc_main #1c71d8;
+@define-color hc_onmain #fff;
+@define-color hc_win_dark #242428;
+@define-color hc_ink_dark #f3f3f4;
+@define-color hc_dim_dark #c3c5c9;
+@define-color hc_soft_dark rgba(255,255,255,.14);
+@define-color hc_softer_dark rgba(255,255,255,.07);
+@define-color hc_edge_dark rgba(255,255,255,.14);
+@define-color hc_blue_dark #4a9bff;
+
+window.hc {
+  background: transparent;
+  box-shadow: none;
+  font-family: "Adwaita Sans", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+}
+.hc { color: @hc_ink; }
+.hc.dark { color: @hc_ink_dark; }
+.hc .wizard-surface {
+  background: @hc_win;
+  border-radius: 28px;
+  box-shadow: inset 0 0 0 1px @hc_edge;
+  padding: 0 28px 24px;
+}
+.hc button, .hc entry {
+  border: 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  text-shadow: none;
+  font-weight: inherit;
+}
+/* At 1.5 times GTK draws letters up to a pixel outside the area it repaints, so
+   a row of dots stayed behind when they went away. A shadow too faint to see
+   makes that area larger. */
+.hc label, .hc text { text-shadow: -1px -1px alpha(@hc_ink, .004), 1px 1px alpha(@hc_ink, .004); }
+.hc button:focus-visible, .hc entry:focus-within {
+  outline: 2px solid @hc_blue;
+  outline-offset: 2px;
+}
+.hc button:disabled, .hc entry:disabled { opacity: .55; }
+.hc .motion button { transition: transform 260ms cubic-bezier(.3,1.6,.5,1), background-color 160ms ease-out; }
+.hc .motion button:active { transform: scale(.95); }
+.hc button.close { min-width: 32px; min-height: 32px; border-radius: 16px; background: @hc_soft; }
+.hc .pill, .hc .quiet, .hc .address { min-height: 44px; border-radius: 22px; font-size: 15px; }
+.hc .pill { padding: 0 22px; background: @hc_soft; font-weight: 500; }
+.hc .quiet { padding: 0 12px; color: @hc_dim; }
+.hc .quiet:hover { background: @hc_softer; }
+.hc .main, .hc .selected { background: @hc_main; color: @hc_onmain; font-weight: 600; }
+.hc .heading { font-size: 25px; line-height: 34px; font-weight: 600; }
+.hc .body, .hc .wizard-trouble { font-size: 15px; line-height: 24px; }
+.hc .body, .hc .dim { color: @hc_dim; }
+.hc .wizard-trouble { font-weight: 600; }
+.hc .small { font-size: 14px; line-height: 21px; }
+.hc .address-help { font-size: 14px; }
+.hc .list { font-size: 15px; line-height: 27px; }
+.hc .normal, .hc .value-name, .hc .value { font-size: 15px; }
+.hc .card, .hc .port, .hc .tap { border-radius: 20px; background: @hc_soft; box-shadow: none; }
+.hc .card.main .small { font-weight: 400; }
+.hc .card { padding: 14px 20px; }
+.hc button.card { padding: 15px 20px; }
+.hc .card.main, .hc .port.selected, .hc .tap.selected { background: @hc_main; }
+.hc .card-title { font-size: 16px; line-height: 24px; font-weight: 600; }
+.hc .address { padding: 0 18px; background: @hc_soft; }
+.hc .port, .hc .tap { font-size: 16px; font-weight: 600; }
+.hc .port, .hc .digit { min-height: 64px; }
+.hc .tap { min-height: 60px; }
+.hc .digit { border-radius: 18px; background: @hc_soft; font-size: 27px; font-weight: 600; }
+.hc .ring { box-shadow: inset 0 0 0 2.5px @hc_blue; }
+.hc .count { font-size: 44px; line-height: 52px; font-weight: 600; font-feature-settings: "tnum"; }
+.hc .code { font-size: 50px; line-height: 60px; font-weight: 600; letter-spacing: 3px; font-feature-settings: "tnum"; }
+.hc .value-name { font-weight: 500; }
+.hc .set-up { min-height: 34px; padding: 0 15px; border-radius: 17px; font-size: 14px; font-weight: 500; background: @hc_soft; }
+.hc .bullet { min-width: 6px; min-height: 6px; border-radius: 3px; background: @hc_dim; }
+.hc.dark .bullet { background: @hc_dim_dark; }
+/* Room for focus rings. */
+.hc scrolledwindow { margin: 0 -6px; }
+.hc .page { margin: 0 6px; }
+.hc .pulse { background: @hc_blue; border-radius: 5px; }
+@keyframes wizard-pulse {
+  0% { opacity: 1; }
+  50% { opacity: .35; }
+  100% { opacity: 1; }
+}
+.hc .motion .pulse { animation: wizard-pulse 1.4s ease-in-out infinite; }
+.hc .wizard-header { margin: 0 -10px; }
+.hc .wizard-footer-left { min-width: 12px; margin-left: -12px; }
+
+.hc.dark .wizard-surface { background: @hc_win_dark; box-shadow: inset 0 0 0 1px @hc_edge_dark; }
+.hc.dark button:focus-visible, .hc.dark entry:focus-within { outline: 2px solid @hc_blue_dark; }
+.hc.dark button.close { background: @hc_soft_dark; }
+.hc.dark .pill { background: @hc_soft_dark; }
+.hc.dark .quiet { color: @hc_dim_dark; }
+.hc.dark .quiet:hover { background: @hc_softer_dark; }
+.hc.dark .body, .hc.dark .dim { color: @hc_dim_dark; }
+.hc.dark .card, .hc.dark .port, .hc.dark .tap { background: @hc_soft_dark; }
+.hc.dark .address { background: @hc_soft_dark; }
+.hc.dark .digit { background: @hc_soft_dark; }
+.hc.dark .ring { box-shadow: inset 0 0 0 2.5px @hc_blue_dark; }
+.hc.dark .set-up { background: @hc_soft_dark; }
+.hc.dark .pulse { background: @hc_blue_dark; }
+.hc.dark .pill.main, .hc.dark .card.main, .hc.dark .port.selected, .hc.dark .tap.selected { background: @hc_main; }
+
+.hc button.screen-choice { padding: 12px 20px; }
+.hc .monitor-port { min-height: 56px; }

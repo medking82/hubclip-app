@@ -1,6 +1,8 @@
 //! The private socket the Linux window asks the service over.
-use crate::local::{Request, State};
+use crate::local::{Answer, Request, State};
+use crate::setup::{Ask, View};
 use anyhow::{Context, Result, anyhow, ensure};
+use serde::de::DeserializeOwned;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -15,6 +17,16 @@ pub fn path() -> Result<PathBuf> {
 
 /// Asks the service at `path` and waits for its answer.
 pub fn ask(path: &Path, request: &Request) -> Result<State> {
+    exchange(path, request)
+}
+
+/// Asks the wizard. Its answer can hold the digits, so it stays apart from
+/// the state.
+pub fn ask_setup(path: &Path, ask: Ask) -> Result<View> {
+    exchange(path, &Request::Setup(ask))
+}
+
+fn exchange<T: DeserializeOwned>(path: &Path, request: &Request) -> Result<T> {
     let mut stream = UnixStream::connect(path).context("HubClip is not running")?;
     stream.set_read_timeout(Some(Duration::from_secs(20)))?;
     let mut line = serde_json::to_vec(request)?;
@@ -23,11 +35,11 @@ pub fn ask(path: &Path, request: &Request) -> Result<State> {
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer)?;
     ensure!(!answer.is_empty(), "HubClip did not answer");
-    serde_json::from_str::<Result<State, String>>(&answer)?.map_err(|e| anyhow!(e))
+    serde_json::from_str::<Result<T, String>>(&answer)?.map_err(|e| anyhow!(e))
 }
 
 /// Answers windows until the socket fails.
-pub fn serve(path: &Path, answer: &(dyn Fn(Request) -> Result<State> + Sync)) -> Result<()> {
+pub fn serve(path: &Path, answer: &(dyn Fn(Request) -> Result<Answer> + Sync)) -> Result<()> {
     // Left over from an earlier run; two services never run at once.
     let _ = fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
@@ -44,7 +56,7 @@ pub fn serve(path: &Path, answer: &(dyn Fn(Request) -> Result<State> + Sync)) ->
     })
 }
 
-fn reply(mut stream: UnixStream, answer: &dyn Fn(Request) -> Result<State>) -> Result<()> {
+fn reply(mut stream: UnixStream, answer: &dyn Fn(Request) -> Result<Answer>) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     BufReader::new((&stream).take(64 << 10)).read_line(&mut line)?;
@@ -67,18 +79,26 @@ mod tests {
         let at = path.clone();
         thread::spawn(move || {
             serve(&at, &|request| match request {
-                Request::Prefer(p) => Ok(State {
+                Request::Prefer(p) => Ok(Answer::State(State {
                     entries: vec![],
                     folder: "/images".into(),
                     name: "PC".into(),
                     side: Some(Side::Here),
                     tv_reachable: Some(true),
+                    tv_name: Some("Sample TV".into()),
                     follows: true,
                     linked: None,
                     preferences: p.within_bounds(),
                     version: String::new(),
                     update: None,
-                }),
+                    needs_setup: true,
+                    screens: Vec::new(),
+                })),
+                Request::Setup(Ask::Look) => Ok(Answer::Setup(View {
+                    step: crate::setup::Step::Code,
+                    digits: Some(crate::setup::Digits("123456".into())),
+                    ..View::default()
+                })),
                 _ => bail!("the TV is off"),
             })
         });
@@ -94,6 +114,12 @@ mod tests {
         let state = ask(&path, &Request::Prefer(wanted)).unwrap();
         assert_eq!(state.preferences.limit, 200);
         assert_eq!(state.side, Some(Side::Here));
+        assert_eq!(state.tv_name.as_deref(), Some("Sample TV"));
+        assert!(state.needs_setup);
+        let view = ask_setup(&path, Ask::Look).unwrap();
+        assert!(view.digits.is_some());
+        assert!(!format!("{view:?}").contains("123456"));
+        assert!(!serde_json::to_string(&state).unwrap().contains("digits"));
         let error = ask(&path, &Request::ShowOnTv).unwrap_err();
         assert_eq!(error.to_string(), "the TV is off");
         fs::remove_file(&path).unwrap();

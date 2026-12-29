@@ -1,18 +1,40 @@
 pub mod address;
+mod asking;
 pub mod clipboard;
 pub mod config;
 pub mod detector;
+pub mod discover;
 pub mod follow;
 pub mod hub;
+pub mod learn;
+pub mod links;
+pub mod live;
 pub mod local;
+pub mod log;
+pub mod login;
+pub mod monitor;
+pub mod nearby;
+mod nearby_host;
 pub mod once;
+pub mod pairing;
+mod resolver;
 pub mod screen;
 pub mod service;
+pub mod settings;
+mod settings_stamp;
+pub mod setup;
+pub mod sharing;
 #[cfg(unix)]
 pub mod socket;
+mod socket_io;
+mod stop;
 pub mod sync;
+pub mod trial;
 pub mod tv;
 pub mod update;
+mod usb_events;
+#[cfg(any(windows, test))]
+mod usb_windows;
 
 use detector::Side;
 use std::fmt;
@@ -22,6 +44,9 @@ use std::time::Duration;
 #[derive(Clone, Debug)]
 pub enum Event {
     Side(Side),
+    TvStarting {
+        follows: bool,
+    },
     TvConnected,
     TvUnreachable(String),
     /// The button was pressed and the TV dealt with.
@@ -45,6 +70,7 @@ impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Event::Side(side) => write!(f, "hub: {side:?}"),
+            Event::TvStarting { .. } => write!(f, "tv: settings loaded"),
             Event::TvConnected => write!(f, "tv: connected"),
             Event::TvUnreachable(e) => write!(f, "tv: not reachable: {e}"),
             Event::Followed {
