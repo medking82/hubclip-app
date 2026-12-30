@@ -22,7 +22,7 @@ struct WizardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, -10)
                 .frame(height: 48)
-            WizardPicture(view: view, words: words, colors: colors, still: still || controls.sample)
+            WizardPicture(view: view, found: controls.chosenScreens, words: words, colors: colors, still: still || controls.sample)
             ScrollViewReader { scroll in
                 ScrollView {
                     page
@@ -32,6 +32,8 @@ struct WizardView: View {
                 }
                 .padding(.horizontal, -6)
                 .scrollBounceBehavior(.basedOnSize)
+                // With a mouse the bar would take room and show a pale track. A row cut in half tells enough.
+                .scrollIndicators(.never)
                 .onChange(of: controls.focus) {
                     if controls.keyboard, let target = controls.focus { scroll.scrollTo(target) }
                 }
@@ -54,6 +56,13 @@ struct WizardView: View {
         .overlay { shape.strokeBorder(colors.edge, lineWidth: 1).allowsHitTesting(false) }
         .onAppear { controls.pageChanged(); syncFocus() }
         .onChange(of: view.step) { controls.pageChanged(); syncFocus() }
+        .onChange(of: view.monitor) {
+            // One monitor can follow another on the same page.
+            if view.asksMonitor { controls.pageChanged(); syncFocus() }
+        }
+        .onChange(of: view.tvs + [""] + view.monitors) {
+            if view.step == .tvFound { controls.pageChanged(); syncFocus() }
+        }
         .onChange(of: view.digitsOver) { controls.focusPage() }
         .onChange(of: controls.focus) { syncFocus() }
         .onChange(of: nativeFocus) {
@@ -72,7 +81,8 @@ struct WizardView: View {
     }
 
     private var announcement: String {
-        [words.title(view), words.body(view), view.step == .tvFound ? view.tvName : "",
+        [words.title(view), words.body(view), view.step == .tvFound ? (view.tvs + view.monitors).joined(separator: ", ") : "",
+         view.monitorBusy ? words("Asking the monitor") : "",
          view.step == .join && controls.model.locked ? words("Joining") : "", controls.trouble]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
@@ -90,6 +100,7 @@ struct WizardView: View {
             line(words.title(view), 25, 34, weight: .semibold).accessibilityAddTraits(.isHeader)
             if !words.body(view).isEmpty { line(words.body(view), 15, 24).foregroundStyle(colors.dim) }
             extra
+            if view.monitorBusy { pulse("Asking the monitor", top: 8) }
             if !controls.trouble.isEmpty {
                 line(controls.trouble, 15, 24, weight: .semibold).padding(.top, 8)
             }

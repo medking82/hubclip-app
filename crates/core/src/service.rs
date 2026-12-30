@@ -1,6 +1,6 @@
 //! What a computer's clipboard service does, whatever system it runs on: keeps
 //! the history, shares it with the other computer and answers the window.
-use crate::clipboard::{Content, Entry, History};
+use crate::clipboard::{self, Content, Entry, History};
 use crate::config;
 use crate::detector::Side;
 use crate::live::{Live, Pause};
@@ -9,7 +9,7 @@ use crate::login::Login;
 use crate::setup::{self, Store, Wizard};
 use crate::sync::{Notice, Notify, Shared};
 use crate::update::{self, Updater};
-use crate::{Event, follow, screen, sharing};
+use crate::{Event, follow, nearby, screen, sharing};
 use anyhow::{Context, Result, ensure};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -60,6 +60,19 @@ impl Status {
 
     pub fn side(&self) -> Option<Side> {
         self.0.lock().unwrap().0
+    }
+
+    /// Settings can change while the wizard is open.
+    pub fn setup_view(&self, mut view: setup::View, store: &Store) -> setup::View {
+        if view.step == setup::Step::Check {
+            view.side = self.side().or(view.side);
+        }
+        view.screens = store
+            .screens()
+            .into_iter()
+            .filter(|screen| screen.enabled)
+            .collect();
+        view
     }
 }
 
@@ -162,8 +175,9 @@ impl Service {
         })
     }
 
-    pub fn set_board(&self, board: Box<dyn Board>) {
-        *self.board.lock().unwrap() = Some(board.into());
+    /// None once the desktop ended.
+    pub fn set_board(&self, board: Option<Box<dyn Board>>) {
+        *self.board.lock().unwrap() = board.map(Into::into);
     }
 
     /// Whether to leave out what password managers mark as secret.
@@ -203,6 +217,27 @@ impl Service {
         }
     }
 
+    /// Something given to HubClip rather than copied. Without a desktop it is
+    /// still kept and shared.
+    fn add(&self, copied: Copied) -> Result<()> {
+        let kept = {
+            let mut history = self.shared.history();
+            match &copied {
+                Copied::Text(t) => history.add_text(t, &self.name),
+                Copied::Png(b) => history.add_image(b, &self.name),
+            }
+        }?;
+        ensure!(kept, NOT_KEPT);
+        self.shared.send();
+        (self.changed)();
+        let board = self.board.lock().unwrap().clone();
+        board.map_or(Ok(()), |board| board.set(copied))
+    }
+
+    fn has_board(&self) -> bool {
+        self.board.lock().unwrap().is_some()
+    }
+
     fn put(&self, entry: Entry, received: bool) -> Result<()> {
         let content = match entry.content {
             Content::Text(t) => Copied::Text(t),
@@ -239,6 +274,8 @@ impl Service {
                 };
                 self.put(entry.context("it is no longer there")?, false)?;
             }
+            Request::Add(text) => self.add(Copied::Text(text))?,
+            Request::AddImage(file) => self.add(Copied::Png(read_png(&file)?))?,
             Request::Pin(id, pinned) => self.shared.history().set_pinned(&id, pinned)?,
             Request::Remove(id) => self.shared.history().remove(&id)?,
             Request::Clear => {
@@ -257,15 +294,7 @@ impl Service {
             }
             Request::Update => self.updater.ask(),
             Request::Setup(ask) => {
-                let mut view = self.wizard.ask(ask);
-                if view.step == setup::Step::Check {
-                    view.side = status.side().or(view.side);
-                }
-                let (_, live) = self.live.current();
-                view.screens = screens(&live.config)
-                    .into_iter()
-                    .filter(|screen| screen.enabled)
-                    .collect();
+                let view = status.setup_view(self.wizard.ask(ask), &self.store);
                 return Ok(Answer::Setup(view));
             }
             Request::ShowOnTv => {
@@ -318,6 +347,12 @@ impl Service {
         *self.used.lock().unwrap() = (Some(Instant::now()), still);
     }
 
+    /// The command line or another program asks something now. A window that
+    /// is open stays noted.
+    pub fn asked(&self) {
+        self.used.lock().unwrap().0 = Some(Instant::now());
+    }
+
     /// Installs new versions until one replaces the program. Returns at once
     /// in a copy built from source.
     pub fn update(&self, status: &Status) {
@@ -339,12 +374,13 @@ impl Service {
                     crate::log!("clipboard: not linked: {why}");
                     *me.linked.lock().unwrap() = Some(false);
                 }
-                Notice::Received { newest: Some(e) } => {
+                // Without a desktop the history is all there is.
+                Notice::Received { newest: Some(e) } if me.has_board() => {
                     if let Err(e) = me.put(e, true) {
                         crate::log!("clipboard: {e:#}");
                     }
                 }
-                Notice::Received { newest: None } | Notice::Cleared { all: false } => {}
+                Notice::Received { .. } | Notice::Cleared { all: false } => {}
                 Notice::Cleared { all: true } => {
                     if let Err(e) = me.empty_board() {
                         crate::log!("clipboard: {e:#}");
@@ -353,8 +389,9 @@ impl Service {
             }
             (me.changed)();
         });
-        // Linux answers for its own name; Windows does not.
-        let host = cfg!(windows).then(|| setup::local_name(&self.name));
+        // Windows does not answer for its own name either.
+        let silent = cfg!(windows) || nearby::linux_without_names();
+        let host = silent.then(|| setup::local_name(&self.name));
         let host = host.and_then(|host| host.inspect_err(|e| crate::log!("clipboard: {e:#}")).ok());
         let linked = |linked| {
             *self.linked.lock().unwrap() = linked;
@@ -369,6 +406,17 @@ impl Service {
             linked,
         );
     }
+}
+
+pub const NOT_KEPT: &str = "there is nothing in it to copy, or it is too large";
+
+/// The picture for `Request::AddImage`.
+pub fn read_png(file: &Path) -> Result<Vec<u8>> {
+    let size = fs::metadata(file)
+        .with_context(|| format!("reading {}", file.display()))?
+        .len();
+    ensure!(size <= clipboard::MAX_IMAGE as u64, NOT_KEPT);
+    Ok(fs::read(file)?)
 }
 
 /// Clears the history if this is a new login and `wanted`.
@@ -409,6 +457,27 @@ mod tests {
         assert!(service.shared.history().entries().is_empty());
         service.reading()(Copied::Text("later".into()));
         assert_eq!(service.shared.history().entries().len(), 1);
+    }
+
+    #[test]
+    fn asking_from_the_command_line_keeps_an_open_window_noted() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = Service::open_in(
+            dir.path().join("history"),
+            "PC".into(),
+            Arc::new(Live::new(config::Config::default(), None)),
+            || {},
+            dir.path().into(),
+            Preferences::default(),
+        )
+        .unwrap();
+        let open = || service.used.lock().unwrap().1;
+        service.used(true);
+        service.asked();
+        assert!(open());
+        service.used(false);
+        service.asked();
+        assert!(!open());
     }
 
     #[test]

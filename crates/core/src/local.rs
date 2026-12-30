@@ -16,6 +16,10 @@ pub enum Request {
     State,
     /// Puts an entry on the clipboard.
     Copy(String),
+    /// Keeps and shares a text as if it was copied here.
+    Add(String),
+    /// The same with a PNG in this file.
+    AddImage(PathBuf),
     Pin(String, bool),
     Remove(String),
     /// Forgets everything that is not pinned, on the other computer too, and

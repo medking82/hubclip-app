@@ -54,6 +54,13 @@ link_product = 0x0627            # the data-link device
 
 Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it. To try updating without publishing, also set `HUBCLIP_UPDATE_SOURCE` to a local web server and `HUBCLIP_UPDATE_KEY` to a test key when building.
 
+## The command line and MCP
+
+`crates/cli/src/client.rs` and `mcp.rs` ask the running HubClip through `crates/core/src/socket.rs`, one line of JSON each way, as the Linux window does. On a Mac and on Linux that is a Unix socket only the user can open. Windows has a port on 127.0.0.1 instead; the file `command-port` in the settings folder holds the port and a secret, which both sides prove to know. In the Mac app `crates/ffi/src/command.rs` answers, on Windows `crates/windows/src/lib.rs`, on Linux the service.
+
+- **Without a desktop** the service has no system clipboard: what arrives is only kept in the history. `install.sh --headless` installs `hubclip-headless.service`, which starts with the computer instead of the desktop, and an update sees from the installed unit which kind it is. Without Avahi the service answers for its own `.local` name and looks up others itself.
+- **MCP** is written by hand on stdio. It speaks 2026-07-28, which has no handshake, and the versions with `initialize` back to 2024-11-05. It has no tool that removes, clears or links, because text on the clipboard can come from anywhere and could talk a model into it.
+
 ## One copy at a time
 
 `crates/core/src/once.rs` locks `~/.config/hubclip/running.lock` while HubClip runs. The system releases it when the program ends, so neither a crash nor the restart after an update is held up.
@@ -96,13 +103,11 @@ Ubuntu's window has two columns, so it is wider: 0.38 of the screen's width, fro
 
 The icon is one drawing fitted to each system: `macos/icon.svg`, `icons/linux.svg` and `icons/windows.svg`, with `icons/small.svg` for 16 to 32 pixels and `icons/symbolic.svg` in one colour. `icons/tray-*.svg` are the hub and its lights for Ubuntu's top bar, used where a TV follows the hub. `icons/draw.py` makes `windows.ico` from them.
 
-## Planned: computer monitors
+## Ordinary monitors
 
-Only LG webOS TVs work today. The part that switches the picture is behind the `Screen` trait (`crates/core/src/screen.rs`), so other TVs and monitors can be added without touching the button detection.
+HubClip switches a monitor's input over the video cable with DDC/CI (VCP code `0x60`). Monitors and the LG TV are both a `Screen` (`crates/core/src/screen.rs`), so the button detection knows nothing of either. `crates/core/src/monitor` finds monitors on each system and holds the only code that talks to them.
 
-How it will work:
-
-- Switch the input over the video cable with DDC/CI (VCP code `0x60`).
-- Before sending a switch command, read the monitor's capabilities and its current input. Send nothing if either read fails.
-- Test against a simulated monitor that works, one that never answers, and one that does not support switching.
-- Label it experimental until it has been tried on a real monitor.
+- It reads the current input before it sends a switch command, and sends nothing if that read fails.
+- It reads only the current input, the capabilities string and the EDID, and sets nothing but the input.
+- The tests use simulated monitors: one that works, one that never answers, one that does not support switching.
+- It stays labelled experimental until it has been tried on a real monitor.

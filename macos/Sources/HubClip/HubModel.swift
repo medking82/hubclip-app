@@ -21,12 +21,25 @@ final class HubModel {
     /// False if no TV is set up.
     private(set) var follows = true
     private(set) var name = "LG TV"
+    /// Every screen that is set up, also those switched off.
+    private(set) var screens: [Screen] = []
+    var anyFollows: Bool { follows || screens.contains(where: \.enabled) }
+    @ObservationIgnored private var core: Core?
 
     struct Failure: Error { let reason: String }
+
+    /// With made-up screens it only draws.
+    convenience init(screens: [Screen]) {
+        self.init()
+        self.screens = screens
+        television = .connected
+    }
 
     func start(core: Result<Core, Error>) {
         switch core {
         case let .success(core):
+            self.core = core
+            screens = core.screens()
             core.start(listener: Relay { [weak self] in self?.apply($0) })
         case let .failure(error):
             problem = describe(error)
@@ -41,6 +54,16 @@ final class HubModel {
         perform(pair)
     }
 
+    func follow(_ screen: ScreenId, _ on: Bool) {
+        guard let core else { return }
+        perform { try core.enableScreen(id: screen, on: on) }
+    }
+
+    func remove(_ screen: ScreenId) {
+        guard let core else { return }
+        perform { try core.removeScreen(id: screen) }
+    }
+
     private func perform(_ work: @escaping @Sendable () throws -> Void) {
         busy = true
         Task {
@@ -51,6 +74,8 @@ final class HubModel {
                 }
             }
             problem = error
+            // Nothing is reported when a screen that is off goes away.
+            if let core { screens = core.screens() }
             busy = false
         }
     }
@@ -62,7 +87,8 @@ final class HubModel {
             self.follows = follows
             self.name = name ?? "LG TV"
             television = .connecting
-            if !follows { side = nil }
+            if let core { screens = core.screens() }
+            if !anyFollows { side = nil }
         case .tvConnected: television = .connected
         case let .tvUnreachable(reason): television = .unreachable(reason)
         case let .followed(switched, milliseconds):

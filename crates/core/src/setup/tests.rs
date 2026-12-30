@@ -375,6 +375,20 @@ fn the_first_computer_confirms_the_picture_learns_and_offers_digits() {
 }
 
 #[test]
+fn joining_from_the_command_line_leaves_the_tv_alone() {
+    let host = Fake::new();
+    let wizard = host.wizard();
+    wizard.ask(Ask::JoinOnly(Digits("765432".into())));
+    until(|| wizard.ask(Ask::Look).trouble == Some(Trouble::WrongDigits { tries_left: 2 }));
+    wizard.ask(Ask::Open(None));
+    wizard.ask(Ask::JoinOnly(Digits("234567".into())));
+    let view = look(&wizard, Step::Check);
+    assert!(view.done.peer && !view.done.tv);
+    assert_eq!(view.peer.as_deref(), Some(PEER));
+    assert_eq!(host.prompts.load(SeqCst), 0);
+}
+
+#[test]
 fn the_second_computer_retries_wrong_digits_then_gets_its_own_tv_pairing() {
     let host = Fake::new();
     let wizard = host.wizard();

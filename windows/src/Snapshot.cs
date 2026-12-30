@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -30,7 +31,7 @@ namespace HubClip
             Save(picture, Path.Combine(folder, "1.png"));
             Core.Pretend(new State
             {
-                Folder = folder, Name = "This computer", Side = "Here", Tv = true, TvReachable = true,
+                Folder = folder, Name = "This computer", Side = "Here", Tv = true, TvReachable = true, Screens = new[] { new ScreenInfo { Name = "LG TV" } },
                 Clips = new List<Clip>
                 {
                     Sample("0", "会议改到周四下午 3 点，地点不变。", "This computer", 5),
@@ -83,7 +84,8 @@ namespace HubClip
         {
             Look.Set(dark, dark);
             Words.Speak(language);
-            Core.Pretend(new State { Tv = tv, TvName = tv ? Words.T("Living Room TV", "客厅电视") : null, TvReachable = tv,
+            Core.Pretend(new State { Tv = tv, TvReachable = tv,
+                Screens = tv ? new[] { new ScreenInfo { Name = Words.T("Living Room TV", "客厅电视") } }.Concat(SetupSamples.Monitors(1)).ToArray() : new ScreenInfo[0],
                 Linked = tv ? true : (bool?)null, Version = "1.0.0", Update = tv ? "Newest" : null,
                 Preferences = new Preferences { Language = language } });
             var settings = new Settings(snapshot: true);

@@ -1,14 +1,12 @@
 //! The C# wizard reads JSON by hand. A new case or field needs a matching
-//! change on that side, even if the new value is only used by one step. What
-//! follows the semicolon is about ordinary monitors, which Windows cannot
-//! switch yet; `without_monitors` keeps it from the window.
+//! change on that side, even if the new value is only used by one step.
+use hubclip_core::local::ScreenInfo;
 use hubclip_core::setup::{Done, Item, Step, Trouble, View};
 
 macro_rules! cases {
-    ($type:ident, $names:ident: $($case:ident $({ $($member:ident),+ })?),+ $(,)?; $($hidden:ident),* $(,)?) => {
+    ($type:ident, $names:ident: $($case:ident $({ $($member:ident),+ })?),+ $(,)?) => {
         const _: fn($type) = |value| match value {
             $($type::$case $({ $($member: _),+ })? => (),)+
-            $($type::$hidden => (),)*
         };
         #[cfg(test)]
         const $names: &[&str] = &[$(stringify!($case)),+];
@@ -16,8 +14,8 @@ macro_rules! cases {
 }
 
 macro_rules! fields {
-    ($type:ident, $names:ident: $($field:ident),+ $(,)?; $($unread:ident),* $(,)?) => {
-        const _: fn($type) = |$type { $($field: _,)+ $($unread: _,)* }| {};
+    ($type:ident, $names:ident: $($field:ident),+ $(,)?) => {
+        const _: fn($type) = |$type { $($field: _,)+ }| {};
         #[cfg(test)]
         const $names: &[&str] = &[$(stringify!($field)),+];
     };
@@ -25,44 +23,29 @@ macro_rules! fields {
 
 cases!(Step, STEPS:
     Welcome, TvSearch, TvFound, TvAllow, TvNone, Hdmi, HdmiPick, HdmiTry,
-    Learn, Learned, LearnNone, LearnTrace, Code, Join, Check;
     MonitorAllow, MonitorInput, MonitorPick, MonitorSilent,
+    Learn, Learned, LearnNone, LearnTrace, Code, Join, Check,
 );
-cases!(Item, ITEMS: Tv, Input, Hub, Peer; Screens);
+cases!(Item, ITEMS: Tv, Input, Hub, Peer, Screens);
 cases!(Trouble, TROUBLES:
     NotAllowed, TvUnreachable, WrongDigits { tries_left }, DigitsOver,
-    NoPeer, CouldNotSave, Other;
-    MonitorsAlike,
+    NoPeer, CouldNotSave, Other, MonitorsAlike,
 );
 
 fields!(View, VIEW:
     step, joined, tvs, tv, input, seconds_left, presses, settling, side,
-    digits, joining, peer, done, replug, trouble;
+    digits, joining, peer, done, replug, trouble,
     monitors, monitor, monitor_input, monitor_inputs, monitor_busy, screens,
 );
-fields!(Done, DONE: tv, input, hub, peer;);
-
-/// Windows finds no monitors, so the wizard never gets to their steps. If it
-/// did, the page without a TV offers to look again, and its Skip goes on.
-pub(crate) fn without_monitors(mut view: View) -> View {
-    let about_monitors = match view.step {
-        Step::MonitorAllow | Step::MonitorInput | Step::MonitorPick | Step::MonitorSilent => true,
-        // A list without a TV would be empty.
-        Step::TvFound => view.tvs.is_empty(),
-        _ => false,
-    };
-    if about_monitors {
-        view.step = Step::TvNone;
-    }
-    if view.trouble == Some(Trouble::MonitorsAlike) {
-        view.trouble = Some(Trouble::Other);
-    }
-    view
-}
+fields!(Done, DONE: tv, input, hub, peer);
+fields!(ScreenInfo, SCREEN: screen, name, input, enabled);
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hubclip_core::local::Request;
+    use hubclip_core::setup::Ask;
+    use serde_json::json;
 
     const CS: &str = include_str!("../../../windows/src/Setup.cs");
 
@@ -87,34 +70,32 @@ mod tests {
     }
 
     #[test]
-    fn the_window_never_gets_a_step_about_monitors() {
-        for step in [
-            Step::TvFound,
-            Step::MonitorAllow,
-            Step::MonitorInput,
-            Step::MonitorPick,
-            Step::MonitorSilent,
-        ] {
-            let view = without_monitors(View {
-                step,
-                trouble: Some(Trouble::MonitorsAlike),
-                ..View::default()
-            });
-            assert_eq!(view.step, Step::TvNone);
-            assert_eq!(view.trouble, Some(Trouble::Other));
+    fn csharp_reads_every_wizard_field() {
+        for field in VIEW.iter().chain(DONE).chain(SCREEN) {
+            assert!(CS.contains(&format!("[\"{field}\"]")), "missing {field}");
         }
-        let found = View {
-            step: Step::TvFound,
-            tvs: vec!["Example TV".into()],
-            ..View::default()
-        };
-        assert_eq!(without_monitors(found.clone()), found);
     }
 
     #[test]
-    fn csharp_reads_every_wizard_field() {
-        for field in VIEW.iter().chain(DONE) {
-            assert!(CS.contains(&format!("\"{field}\"")), "missing {field}");
+    fn the_monitor_asks_keep_the_names_and_values_csharp_sends() {
+        for (ask, json) in [
+            (Ask::Open(Some(Item::Screens)), json!({"Open":"Screens"})),
+            (
+                Ask::UseScreens {
+                    tv: None,
+                    monitors: vec![2, 0],
+                },
+                json!({"UseScreens":{"tv":null,"monitors":[2,0]}}),
+            ),
+            (Ask::RetryMonitor, json!("RetryMonitor")),
+            (Ask::UseMonitorInput(27), json!({"UseMonitorInput":27})),
+        ] {
+            let request = json!({"Setup":json});
+            let Request::Setup(read) = serde_json::from_value(request.clone()).unwrap() else {
+                panic!("expected a wizard request");
+            };
+            assert_eq!(read, ask);
+            assert_eq!(serde_json::to_value(Request::Setup(ask)).unwrap(), request);
         }
     }
 }

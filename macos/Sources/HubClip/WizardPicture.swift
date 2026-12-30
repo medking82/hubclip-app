@@ -2,7 +2,16 @@ import HubClipCore
 import SwiftUI
 
 struct WizardPicture: View {
+    struct Found: Equatable {
+        let tv: Bool
+        let name: String
+        /// Two names share the room of one, and a monitor's starts with its maker.
+        var short: String { tv ? name : name.split(separator: " ").first.map(String.init) ?? name }
+    }
+
     let view: SetupView
+    /// The screens chosen among those found.
+    var found: [Found] = []
     let words: WizardWords
     let colors: WizardColors
     let still: Bool
@@ -17,38 +26,52 @@ struct WizardPicture: View {
         let away: Bool
         let tvOnPeer: Bool
         let badge: Bool
+        /// An ordinary monitor is drawn smaller than a TV.
+        let monitor: Bool
+        /// Two screens side by side, also when there are more.
+        let split: Bool
 
-        init(_ view: SetupView) {
+        init(_ view: SetupView, found: [Found] = []) {
             step = view.step
             let stage = switch step {
             case .welcome, .check: 9
             case .tvSearch, .tvFound, .tvAllow, .tvNone, .join: 0
-            case .hdmi, .hdmiPick, .hdmiTry: 1
+            case .hdmi, .hdmiPick, .hdmiTry, .monitorInput, .monitorPick, .monitorSilent: 1
             case .learn, .learned, .learnNone, .learnTrace: 2
             case .code: 3
             }
             let all = step == .welcome
+            let choosing = step == .tvFound
+            let configured = !all && stage >= 2 ? view.screens : []
+            let count = choosing ? found.count : configured.count
+            split = count >= 2
+            monitor = view.asksMonitor || choosing && found.count == 1 && !found[0].tv
+                || configured.count == 1 && configured[0].id != .tv
             // The TV counts as done only once its input is saved.
-            tv = all || stage == 1 || stage > 1 && view.done.tv || stage == 0 && step != .join
-            wired = all || stage == 1 || stage > 1 && view.done.tv && view.done.input
+            tv = all || stage == 1 || !configured.isEmpty || (choosing ? count > 0 : stage == 0 && step != .join)
+            wired = view.asksMonitor ? step == .monitorInput : all || stage == 1 || !configured.isEmpty
             hub = all || stage >= 2 && (view.done.hub || stage == 2) || view.joined && stage >= 1 && view.done.hub
             peer = all || [.join, .learn, .learned, .code].contains(step) || step == .check && view.done.peer || view.joined
-            peerCable = all || step == .check && view.done.peer && tv || view.joined && stage >= 1
+            peerCable = !view.asksMonitor && (all || split && step == .check
+                || view.done.peer && !configured.isEmpty || view.joined && stage >= 1)
             away = view.side == .away || (view.side != .here && view.presses % 2 == 1)
             tvOnPeer = step == .check && wired && view.done.hub && view.done.peer && away
-            badge = wired && !all && step != .hdmiPick && view.input != nil
+            badge = step == .monitorInput
+                || wired && !all && !monitor && !split && step != .hdmiPick && view.input != nil
         }
 
         var litTV: Bool { wired && step != .hdmiPick }
     }
 
     var body: some View {
-        let scene = Scene(view)
+        let scene = Scene(view, found: found)
         let here = words("This Mac")
         let peer = view.peer ?? words("Other one")
         let tvText = switch view.step {
         case .tvSearch: words("Looking…")
-        case .tvFound: view.tvName
+        case .tvFound: (scene.split ? found.first?.short : found.first?.name) ?? ""
+        case .monitorInput: monitorInput
+        case .monitorPick, .monitorSilent: "?"
         case .tvAllow: words("Allow?")
         case .tvNone, .hdmiPick: "?"
         case .hdmi, .hdmiTry: view.hdmiName
@@ -56,26 +79,28 @@ struct WizardPicture: View {
         default: scene.tvOnPeer ? peer : scene.wired ? here : ""
         }
 
+        let second = view.step == .tvFound ? (found.count > 1 ? found[1].short : "") : scene.tvOnPeer ? peer : here
+        let width: CGFloat = scene.split ? 126 : scene.monitor ? 140 : 170
+        let top: CGFloat = scene.split ? 21 : scene.monitor ? 17 : 5
+        let center: CGFloat = scene.split ? 163 : 232
+        let left = center - width / 2
+        let badgeWidth: CGFloat = scene.monitor ? 84 : 72
+
         return ZStack(alignment: .topLeading) {
-            cable(hdmi(from: 66, to: 146, turn: 22), solid: scene.litTV,
+            cable(HDMI(start: 66, end: left - 1, turn: 22), solid: scene.litTV,
                   blue: scene.litTV && !scene.tvOnPeer, opacity: faint(scene.wired))
-            cable(hdmi(from: 398, to: 318, turn: -22), solid: scene.peerCable,
+            cable(HDMI(start: 398, end: 465 - left, turn: -22), solid: scene.peerCable,
                   blue: scene.tvOnPeer, opacity: faint(scene.peerCable))
             cable(line(from: 120, to: 192, at: 152), solid: true,
                   blue: scene.hub && !scene.away, opacity: faint(scene.hub && scene.step != .learnNone))
             cable(line(from: 344, to: 272, at: 152), solid: true,
                   blue: scene.hub && scene.away, opacity: faint(scene.hub && scene.peer))
 
-            ZStack(alignment: .topLeading) {
-                let shape = outline(147, 5, 170, 96, 15)
-                shape.fill(colors.blue).opacity(scene.litTV ? 0.2 : 0)
-                shape.stroke(colors.ink, lineWidth: 2.5)
-                line(from: 208, to: 256, at: 110)
-                    .stroke(colors.ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                name(tvText, x: 232, baseline: 59, width: 146, size: 17, weight: .semibold, color: colors.ink)
-            }
-            .compositingGroup()
-            .opacity(faint(scene.tv && scene.step != .tvNone))
+            let shown = faint(scene.tv && scene.step != .tvNone && scene.step != .monitorSilent)
+            screen(second, x: 464 - center, top: top, width: width, scene)
+                .opacity(scene.split ? shown : 0)
+            screen(tvText, x: center, top: top, width: width, scene)
+                .opacity(shown)
 
             let mac = outline(12, 122, 108, 60, 17)
             mac.fill(colors.softer)
@@ -111,21 +136,69 @@ struct WizardPicture: View {
             .opacity(faint(scene.hub && scene.step != .learnNone))
 
             ZStack(alignment: .topLeading) {
-                outline(30, 76, 72, 26, 13).fill(colors.ink)
-                name(view.hdmiName, x: 66, baseline: 94, width: 70, size: 13, weight: .semibold, color: colors.onMain)
+                outline(66 - badgeWidth / 2, 76, badgeWidth, 26, 13).fill(colors.ink)
+                name(scene.monitor ? monitorInput : view.hdmiName, x: 66, baseline: 94, width: badgeWidth - 2, size: 13, weight: .semibold, color: colors.onMain)
             }
             .opacity(scene.badge ? 1 : 0)
         }
         .frame(width: 464, height: 200)
         .animation(still ? nil : .easeOut(duration: 0.25), value: scene)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(words("How the TV, both computers and the hub are connected"))
+        .accessibilityLabel(words("How the screens, both computers and the hub are connected"))
         .accessibilityAddTraits(.isImage)
+    }
+
+    private var monitorInput: String { view.monitorInput.map { words.input($0, short: true) } ?? "?" }
+
+    private func screen(_ text: String, x: CGFloat, top: CGFloat, width: CGFloat, _ scene: Scene) -> some View {
+        let shape = Box(x: x, top: top, width: width)
+        return ZStack(alignment: .topLeading) {
+            shape.fill(colors.blue).opacity(scene.litTV ? 0.2 : 0)
+            shape.stroke(colors.ink, lineWidth: 2.5)
+            Capsule().fill(colors.ink).frame(width: 50.5, height: 2.5).position(x: x, y: 110)
+            name(text, x: x, baseline: scene.split ? 67 : scene.monitor ? 65 : 59, width: width - 24,
+                 size: scene.split ? 15 : 17, weight: .semibold, color: colors.ink)
+        }
+        .compositingGroup()
+    }
+
+    /// A screen's outline. It ends at the same height whatever its size.
+    private struct Box: Shape {
+        var x: CGFloat
+        var top: CGFloat
+        var width: CGFloat
+        var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+            get { .init(x, .init(top, width)) }
+            set { (x, top, width) = (newValue.first, newValue.second.first, newValue.second.second) }
+        }
+
+        func path(in _: CGRect) -> Path {
+            Path(roundedRect: CGRect(x: x - width / 2, y: top, width: width, height: 101 - top), cornerRadius: 15)
+        }
+    }
+
+    private struct HDMI: Shape {
+        let start: CGFloat
+        var end: CGFloat
+        let turn: CGFloat
+        var animatableData: CGFloat {
+            get { end }
+            set { end = newValue }
+        }
+
+        func path(in _: CGRect) -> Path {
+            Path {
+                $0.move(to: CGPoint(x: start, y: 122))
+                $0.addLine(to: CGPoint(x: start, y: 72))
+                $0.addQuadCurve(to: CGPoint(x: start + turn, y: 50), control: CGPoint(x: start, y: 50))
+                $0.addLine(to: CGPoint(x: end, y: 50))
+            }
+        }
     }
 
     private func faint(_ on: Bool) -> Double { on ? 1 : 0.3 }
 
-    private func cable(_ path: Path, solid: Bool, blue: Bool, opacity: Double) -> some View {
+    private func cable(_ path: some Shape, solid: Bool, blue: Bool, opacity: Double) -> some View {
         let plain = StrokeStyle(lineWidth: 2.5, lineCap: .round)
         let dashes = StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [1, 8])
         return ZStack {
@@ -134,15 +207,6 @@ struct WizardPicture: View {
             path.stroke(colors.blue, style: plain).opacity(solid && blue ? 1 : 0)
         }
         .opacity(opacity)
-    }
-
-    private func hdmi(from x: CGFloat, to end: CGFloat, turn: CGFloat) -> Path {
-        Path {
-            $0.move(to: CGPoint(x: x, y: 122))
-            $0.addLine(to: CGPoint(x: x, y: 72))
-            $0.addQuadCurve(to: CGPoint(x: x + turn, y: 50), control: CGPoint(x: x, y: 50))
-            $0.addLine(to: CGPoint(x: end, y: 50))
-        }
     }
 
     private func line(from x: CGFloat, to end: CGFloat, at y: CGFloat) -> Path {

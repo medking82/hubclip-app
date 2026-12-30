@@ -71,7 +71,7 @@ namespace HubClip
         void Draw()
         {
             var state = Core.State;
-            var wanted = (Math.Max(16, SmallIcon()), state.Tv && Look.TaskbarDark, state.Tv, state.Tv ? state.Side : null);
+            var wanted = (Math.Max(16, SmallIcon()), state.Follows && Look.TaskbarDark, state.Follows, state.Follows ? state.Side : null);
             if (drawn == wanted) return;
             drawn = wanted;
             IntPtr handle;

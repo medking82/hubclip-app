@@ -1,16 +1,23 @@
 //! HubClip's core as Swift sees it.
+mod command;
 mod runtime;
+mod screens;
 mod setup;
 pub use runtime::Core;
-pub use setup::{Setup, SetupAsk, SetupDone, SetupItem, SetupStep, SetupTrouble, SetupView};
+pub use screens::{Screen, ScreenId, monitor_input_name};
+pub use setup::{
+    Setup, SetupAsk, SetupDone, SetupItem, SetupStep, SetupTrouble, SetupView,
+    setup_example_with_monitors,
+};
 
+use command::{Command, Remembering};
 use hubclip_core::clipboard::{Content, Entry, History};
 use hubclip_core::service::note_login;
 use hubclip_core::sync::{Notice, Notify, Shared};
 use hubclip_core::update::{self, Updater};
-use hubclip_core::{config, detector, follow, once, screen, sharing};
-use std::path::Path;
-use std::sync::{Arc, MutexGuard};
+use hubclip_core::{config, detector, follow, once, screen, sharing, socket};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 uniffi::setup_scaffolding!();
@@ -199,6 +206,8 @@ pub struct Clip {
 pub struct Clips {
     core: Option<Arc<Core>>,
     shared: Arc<Shared>,
+    folder: PathBuf,
+    linked: Arc<Mutex<Option<bool>>>,
 }
 
 #[uniffi::export(with_foreign)]
@@ -223,8 +232,13 @@ impl Clips {
     ) -> Result<Self, HubClipError> {
         let mut history = History::open(Path::new(&folder), clamp(limit)).map_err(failed)?;
         note_login(&mut history, clears_at_login).map_err(failed)?;
-        let shared = Shared::with_live(history, core.as_ref().map(|core| core.live.clone()));
-        Ok(Self { core, shared })
+        let shared = Shared::with_live(history, core.as_ref().map(|core| core.store.live.clone()));
+        Ok(Self {
+            core,
+            shared,
+            folder: folder.into(),
+            linked: Arc::default(),
+        })
     }
 
     pub fn all(&self) -> Vec<Clip> {
@@ -233,10 +247,21 @@ impl Clips {
     }
 
     /// Shares with the other computer whenever the settings link them.
+    /// Also answers the command line.
     pub fn share(&self, listener: Arc<dyn ClipListener>) {
         let Some(core) = self.core.clone() else {
             return;
         };
+        let command = Command {
+            core: core.clone(),
+            shared: self.shared.clone(),
+            folder: self.folder.clone(),
+            linked: self.linked.clone(),
+            listener: listener.clone(),
+        };
+        thread::spawn(move || socket::keep_serving(&|request| command.answer(request)));
+        let told = self.linked.clone();
+        let listener: Arc<dyn ClipListener> = Arc::new(Remembering { listener, told });
         let shared = self.shared.clone();
         thread::spawn(move || {
             let clips = shared.clone();
@@ -256,7 +281,8 @@ impl Clips {
                 }
                 Notice::Cleared { all } => notices.cleared(all),
             });
-            sharing::run(&core.live, &core.dir, &shared, &notify, None, |linked| {
+            let store = &core.store;
+            sharing::run(&store.live, &store.dir, &shared, &notify, None, |linked| {
                 listener.linked(linked)
             });
         });

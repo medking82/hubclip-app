@@ -14,33 +14,32 @@ namespace HubClip
     {
         const double Stroke = 2.5;
         readonly DrawingGroup picture = new DrawingGroup();
-        readonly DrawingGroup tv, tvFill, tvLabel, hereLabel, other, otherSolid, otherDashes,
+        readonly DrawingGroup hereLabel, other, otherSolid, otherDashes,
             otherDimLabel, otherInkLabel, hub, hubFill, badge, badgeLabel;
+        readonly Display secondDisplay, display;
+        readonly RectangleGeometry badgeShape;
         readonly Cable hdmiHere, hdmiOther, usbHere, usbOther;
         readonly Spring lamp;
         readonly bool sample;
         bool drawn;
-        string hereText, otherText, tvText, badgeText;
+        double badgeWidth;
+        string hereText, otherText, badgeText;
 
-        public SetupPicture(SetupView view, bool sample = false)
+        public SetupPicture(SetupView view, (bool Tv, string Name)[] found, bool sample = false)
         {
             this.sample = sample;
             Width = 464;
             Height = 200;
             IsHitTestVisible = false;
 
-            hdmiHere = new Cable(picture, Hdmi(66, 146, 22));
-            hdmiOther = new Cable(picture, Hdmi(398, 318, -22));
+            hdmiHere = new Cable(picture, 66, 22);
+            hdmiOther = new Cable(picture, 398, -22);
             usbHere = new Cable(picture, Line(120, 192, 152));
             usbOther = new Cable(picture, Line(344, 272, 152));
 
             var ink = new Pen(SetupLook.Ink, Stroke);
-            var screen = Outline(147, 5, 170, 96, 15);
-            tv = Layer(picture);
-            tvFill = Layer(tv, Shape(screen, SetupLook.Blue));
-            tv.Children.Add(Shape(screen, pen: ink));
-            tv.Children.Add(Shape(Line(208, 256, 110), pen: RoundPen(SetupLook.Ink)));
-            tvLabel = Layer(tv);
+            secondDisplay = new Display(picture);
+            display = new Display(picture);
 
             picture.Children.Add(Shape(Outline(12, 122, 108, 60, 17), SetupLook.Softer, ink));
             hereLabel = Layer(picture);
@@ -68,23 +67,23 @@ namespace HubClip
             lamp = new Spring(0, 0.42, 0.38, x => slide.X = x);
             Unloaded += (s, e) => lamp.Jump(lamp.Target);
 
-            badge = Layer(picture, Shape(Outline(30, 76, 72, 26, 13), SetupLook.Main));
+            badgeShape = new RectangleGeometry(Rect.Empty, 13, 13);
+            badge = Layer(picture, Shape(badgeShape, SetupLook.Main));
             badgeLabel = Layer(badge);
-            Update(view);
+            Update(view, found);
         }
 
         /// Retargets the existing layers so a quick change can interrupt a fade.
-        public void Update(SetupView view)
+        /// `found` are the screens chosen among those found.
+        public void Update(SetupView view, (bool Tv, string Name)[] found)
         {
-            var scene = new Scene(view);
+            var scene = new Scene(view, found);
             var animate = drawn && !sample && !Look.Still;
             hdmiHere.Show(scene.LitTv, scene.LitTv && !scene.TvOnPeer, scene.Wired, animate);
             hdmiOther.Show(scene.PeerCable, scene.TvOnPeer, scene.PeerCable, animate);
             usbHere.Show(true, scene.Hub && !scene.Away, scene.HubVisible, animate);
             usbOther.Show(true, scene.Hub && scene.Away, scene.Hub && scene.Peer, animate);
 
-            Fade(tv, Faint(scene.TvVisible), animate);
-            Fade(tvFill, scene.LitTv ? 0.2 : 0, animate);
             Fade(other, Faint(scene.Peer), animate);
             Fade(otherSolid, scene.PeerSolid ? 1 : 0, animate);
             Fade(otherDashes, scene.PeerSolid ? 0 : 1, animate);
@@ -99,30 +98,52 @@ namespace HubClip
 
             hereText = T("This PC", "这台 PC");
             otherText = view.Peer ?? T("Other one", "另一台");
-            var onTv = scene.TvOnPeer ? otherText : scene.Wired ? hereText : "";
-            tvText = view.Step switch
+            var monitorInput = view.MonitorInput.HasValue ? SetupWords.Input(view.MonitorInput.Value, true) : "?";
+            var onScreen = scene.TvOnPeer ? otherText : scene.Wired ? hereText : "";
+            // Two names share the room of one, and a monitor's starts with its maker.
+            string Brief(int index) => index >= found.Length ? "" : found[index].Tv || !scene.Split ? found[index].Name : found[index].Name.Split(' ')[0];
+            var text = view.Step switch
             {
                 Step.TvSearch => T("Looking…", "正在找…"),
-                Step.TvFound => view.TvName,
+                Step.TvFound => Brief(0),
+                Step.MonitorInput => monitorInput,
+                Step.MonitorAllow or Step.MonitorPick or Step.MonitorSilent => "?",
                 Step.TvAllow => T("Allow?", "允许吗？"),
                 Step.TvNone or Step.HdmiPick => "?",
                 Step.Hdmi or Step.HdmiTry => view.HdmiName,
                 Step.Join => "",
-                Step.Welcome or Step.Learn or Step.Learned or Step.LearnNone or Step.LearnTrace or Step.Code or Step.Check => onTv,
+                Step.Welcome or Step.Learn or Step.Learned or Step.LearnNone or Step.LearnTrace or Step.Code or Step.Check => onScreen,
             };
-            badgeText = view.HdmiName;
-            AutomationProperties.SetName(this, T("How the TV, both computers and the hub are connected", "电视、两台电脑和 Hub 的连接图"));
+            var second = view.Step == Step.TvFound ? Brief(1) : onScreen;
+
+            // Every size ends at the same height, and two stand on both sides of the middle.
+            var width = scene.Split ? 126 : scene.Monitor ? 140 : 170;
+            var top = scene.Split ? 21 : scene.Monitor ? 17 : 5;
+            var center = scene.Split ? 163 : 232;
+            var size = scene.Split ? 15 : 17;
+            var baseline = scene.Split ? 67 : scene.Monitor ? 65 : 59;
+            var shown = Faint(scene.TvVisible);
+            secondDisplay.Show(second, 464 - center, top, width, size, baseline, scene.Split ? shown : 0, scene.LitTv, animate);
+            display.Show(text, center, top, width, size, baseline, shown, scene.LitTv, animate);
+            hdmiHere.Reach(center - width / 2 - 1, animate);
+            hdmiOther.Reach(465 - center + width / 2, animate);
+
+            badgeText = scene.Monitor ? monitorInput : view.HdmiName;
+            badgeWidth = scene.Monitor ? 84 : 72;
+            Glide(badgeShape, RectangleGeometry.RectProperty, new Rect(66 - badgeWidth / 2, 76, badgeWidth, 26), animate);
+            AutomationProperties.SetName(this, T("How the screens, both computers and the hub are connected", "屏幕、两台电脑和 Hub 的连接图"));
             drawn = true;
             InvalidateVisual();
         }
 
         protected override void OnRender(DrawingContext drawing)
         {
-            Label(tvLabel, tvText, 232, 59, 146, 17, SetupLook.Strong, SetupLook.Ink);
+            secondDisplay.Draw(Label);
+            display.Draw(Label);
             Label(hereLabel, hereText, 66, 157, 88, 15, FontWeights.Medium, SetupLook.Ink);
             Label(otherDimLabel, otherText, 398, 157, 88, 15, FontWeights.Medium, SetupLook.Dim);
             Label(otherInkLabel, otherText, 398, 157, 88, 15, FontWeights.Medium, SetupLook.Ink);
-            Label(badgeLabel, badgeText, 66, 94, 70, 13, SetupLook.Strong, SetupLook.OnMain);
+            Label(badgeLabel, badgeText, 66, 94, badgeWidth - 2, 13, SetupLook.Strong, SetupLook.OnMain);
             drawing.DrawDrawing(picture);
         }
 
@@ -166,17 +187,14 @@ namespace HubClip
         static Geometry Circle(double x, double r) => new EllipseGeometry(new Point(x, 152), r, r);
         static Geometry Line(double x, double end, double y) => new LineGeometry(new Point(x, y), new Point(end, y));
 
-        static Geometry Hdmi(double x, double end, double turn)
+        static Geometry Hdmi(double x, double turn, out LineSegment end)
         {
-            var path = new StreamGeometry();
-            using (var wire = path.Open())
-            {
-                wire.BeginFigure(new Point(x, 122), false, false);
-                wire.LineTo(new Point(x, 72), true, true);
-                wire.QuadraticBezierTo(new Point(x, 50), new Point(x + turn, 50), true, true);
-                wire.LineTo(new Point(end, 50), true, true);
-            }
-            return path;
+            end = new LineSegment(new Point(x + turn, 50), true) { IsSmoothJoin = true };
+            var wire = new PathFigure { StartPoint = new Point(x, 122), IsFilled = false };
+            wire.Segments.Add(new LineSegment(new Point(x, 72), true) { IsSmoothJoin = true });
+            wire.Segments.Add(new QuadraticBezierSegment(new Point(x, 50), new Point(x + turn, 50), true) { IsSmoothJoin = true });
+            wire.Segments.Add(end);
+            return new PathGeometry(new[] { wire });
         }
 
         static GeometryDrawing Shape(Geometry geometry, Brush fill = null, Pen pen = null) =>
@@ -214,10 +232,78 @@ namespace HubClip
             layer.BeginAnimation(property, fade);
         }
 
+        static readonly KeySpline ease = new KeySpline(0, 0, 0.58, 1);
+
+        /// Moves a point, box or number of a shape from where it is now.
+        static void Glide(Animatable shape, DependencyProperty property, object to, bool animate)
+        {
+            if (animate && shape.GetAnimationBaseValue(property).Equals(to)) return;
+            var from = shape.GetValue(property);
+            shape.BeginAnimation(property, null);
+            shape.SetValue(property, to);
+            if (!animate || from.Equals(to)) return;
+
+            AnimationTimeline Steps(AnimationTimeline steps, IKeyFrame start, IKeyFrame end)
+            {
+                (start.Value, start.KeyTime) = (from, KeyTime.FromTimeSpan(TimeSpan.Zero));
+                (end.Value, end.KeyTime) = (to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.25)));
+                var frames = ((IKeyFrameAnimation)steps).KeyFrames;
+                frames.Add(start);
+                frames.Add(end);
+                steps.FillBehavior = FillBehavior.Stop;
+                return steps;
+            }
+            shape.BeginAnimation(property, to switch
+            {
+                Rect _ => Steps(new RectAnimationUsingKeyFrames(), new LinearRectKeyFrame(), new SplineRectKeyFrame { KeySpline = ease }),
+                Point _ => Steps(new PointAnimationUsingKeyFrames(), new LinearPointKeyFrame(), new SplinePointKeyFrame { KeySpline = ease }),
+                _ => Steps(new DoubleAnimationUsingKeyFrames(), new LinearDoubleKeyFrame(), new SplineDoubleKeyFrame { KeySpline = ease }),
+            });
+        }
+
+        delegate void Writer(DrawingGroup layer, string value, double x, double baseline, double width, double size, FontWeight weight, Brush color);
+
+        /// A TV or monitor. It is drawn around x = 0 and moved into place.
+        sealed class Display
+        {
+            readonly DrawingGroup group, fill, label;
+            readonly RectangleGeometry box = new RectangleGeometry(new Rect(-85, 5, 170, 96), 15, 15);
+            readonly TranslateTransform place = new TranslateTransform();
+            string text = "";
+            double width, size, baseline;
+
+            public Display(DrawingGroup parent)
+            {
+                group = Layer(parent);
+                group.Transform = place;
+                fill = Layer(group, Shape(box, SetupLook.Blue));
+                group.Children.Add(Shape(box, pen: new Pen(SetupLook.Ink, Stroke)));
+                group.Children.Add(Shape(Line(-24, 24, 110), pen: RoundPen(SetupLook.Ink)));
+                label = Layer(group);
+            }
+
+            public void Show(string text, double x, double top, double width, double size, double baseline, double opacity, bool lit, bool animate)
+            {
+                (this.text, this.width, this.size, this.baseline) = (text, width, size, baseline);
+                Glide(place, TranslateTransform.XProperty, x, animate);
+                Glide(box, RectangleGeometry.RectProperty, new Rect(-width / 2, top, width, 101 - top), animate);
+                Fade(group, opacity, animate);
+                Fade(fill, lit ? 0.2 : 0, animate);
+            }
+
+            public void Draw(Writer write) => write(label, text, 0, baseline, width - 24, size, SetupLook.Strong, SetupLook.Ink);
+        }
+
         /// The whole cable dims together, over its solid and dashed strokes.
         sealed class Cable
         {
             readonly DrawingGroup group, dashed, ink, blue;
+            readonly LineSegment end;
+
+            /// From a computer up to the side of a screen.
+            public Cable(DrawingGroup parent, double x, double turn) : this(parent, Hdmi(x, turn, out var end)) => this.end = end;
+
+            public void Reach(double x, bool animate) => Glide(end, LineSegment.PointProperty, new Point(x, 50), animate);
 
             public Cable(DrawingGroup parent, Geometry path)
             {
@@ -239,53 +325,51 @@ namespace HubClip
             }
         }
 
-        [Flags]
-        enum Parts
-        {
-            None = 0, All = 1, Checking = 2, DimTv = 4, Joining = 8, Peer = 16,
-            Picking = 32, Learning = 64, DimHub = 128, DashedPeer = 256,
-        }
-
-        /// The TV counts as ready only once its input is saved.
+        /// A screen counts as ready only once its input is saved.
         readonly struct Scene
         {
             public readonly bool Wired, LitTv, TvVisible, Peer, PeerSolid, PeerCable, Hub, HubVisible,
                 Away, TvOnPeer, Learning, Badge;
+            /// An ordinary monitor is drawn smaller than a TV.
+            public readonly bool Monitor;
+            /// Two screens side by side, also when there are more.
+            public readonly bool Split;
 
-            public Scene(SetupView view)
+            public Scene(SetupView view, (bool Tv, string Name)[] found)
             {
-                var (stage, parts) = view.Step switch
+                var step = view.Step;
+                var stage = step switch
                 {
-                    Step.Welcome => (9, Parts.All),
-                    Step.Check => (9, Parts.Checking),
-                    Step.TvSearch or Step.TvFound or Step.TvAllow => (0, Parts.None),
-                    Step.TvNone => (0, Parts.DimTv),
-                    Step.Join => (0, Parts.Joining | Parts.Peer),
-                    Step.Hdmi or Step.HdmiTry => (1, Parts.None),
-                    Step.HdmiPick => (1, Parts.Picking),
-                    Step.Learn => (2, Parts.Learning | Parts.Peer),
-                    Step.Learned => (2, Parts.Peer),
-                    Step.LearnTrace => (2, Parts.None),
-                    Step.LearnNone => (2, Parts.DimHub),
-                    Step.Code => (3, Parts.Peer | Parts.DashedPeer),
+                    Step.Welcome or Step.Check => 9,
+                    Step.TvSearch or Step.TvFound or Step.TvAllow or Step.TvNone or Step.Join => 0,
+                    Step.Hdmi or Step.HdmiPick or Step.HdmiTry
+                        or Step.MonitorAllow or Step.MonitorInput or Step.MonitorPick or Step.MonitorSilent => 1,
+                    Step.Learn or Step.Learned or Step.LearnNone or Step.LearnTrace => 2,
+                    Step.Code => 3,
                 };
-                bool Has(Parts part) => (parts & part) != 0;
-                var all = Has(Parts.All);
-                var checking = Has(Parts.Checking);
-                var picking = Has(Parts.Picking);
-                var tv = all || stage == 1 || stage > 1 && view.Done.Tv || stage == 0 && !Has(Parts.Joining);
-                TvVisible = tv && !Has(Parts.DimTv);
-                Wired = all || stage == 1 || stage > 1 && view.Done.Tv && view.Done.Input;
-                LitTv = Wired && !picking;
+                var all = step == Step.Welcome;
+                var checking = step == Step.Check;
+                var choosing = step == Step.TvFound;
+                var asking = view.AsksMonitor;
+                var ready = !all && stage >= 2 ? view.Screens : Array.Empty<ScreenInfo>();
+                var count = choosing ? found.Length : ready.Length;
+                Split = count >= 2;
+                Monitor = asking || choosing && count == 1 && !found[0].Tv || ready.Length == 1 && !ready[0].IsTv;
+                var tv = all || stage == 1 || ready.Length > 0 || (choosing ? count > 0 : stage == 0 && step != Step.Join);
+                TvVisible = tv && step != Step.TvNone && step != Step.MonitorAllow && step != Step.MonitorSilent;
+                Wired = asking ? step == Step.MonitorInput : all || stage == 1 || ready.Length > 0;
+                LitTv = Wired && step != Step.HdmiPick;
                 Hub = all || stage >= 2 && (view.Done.Hub || stage == 2) || view.Joined && stage >= 1 && view.Done.Hub;
-                HubVisible = Hub && !Has(Parts.DimHub);
-                Peer = all || Has(Parts.Peer) || checking && view.Done.Peer || view.Joined;
-                PeerSolid = Peer && !Has(Parts.DashedPeer);
-                PeerCable = all || checking && view.Done.Peer && tv || view.Joined && stage >= 1;
+                HubVisible = Hub && step != Step.LearnNone;
+                Peer = all || step == Step.Join || step == Step.Learn || step == Step.Learned || step == Step.Code
+                    || checking && view.Done.Peer || view.Joined;
+                PeerSolid = Peer && step != Step.Code;
+                PeerCable = !asking && (all || Split && checking || view.Done.Peer && ready.Length > 0 || view.Joined && stage >= 1);
                 Away = view.Side == SetupSide.Away || view.Side != SetupSide.Here && view.Presses % 2 == 1;
                 TvOnPeer = checking && Wired && view.Done.Hub && view.Done.Peer && Away;
-                Badge = Wired && !all && !picking && view.Input.HasValue;
-                Learning = Has(Parts.Learning);
+                Badge = step == Step.MonitorInput
+                    || Wired && !all && !Monitor && !Split && step != Step.HdmiPick && view.Input.HasValue;
+                Learning = step == Step.Learn;
             }
         }
     }

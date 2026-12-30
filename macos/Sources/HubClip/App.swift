@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         #if DEBUG
             // Must not take the running app's place on the link.
-            if Snapshot.runIfAsked(hub: hub) { return }
+            if Snapshot.runIfAsked() { return }
         #endif
         Preferences.registerDefaults()
         guard OnlyCopy.claim() else { exit(0) } // The login service leaves it at that.

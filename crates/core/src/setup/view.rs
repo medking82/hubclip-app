@@ -41,6 +41,9 @@ pub enum Ask {
     ShowDigits,
     NewDigits,
     Join(Digits),
+    /// Joins from any step and sets up nothing else, for a computer without a
+    /// screen.
+    JoinOnly(Digits),
     Skip,
     Back,
     /// From the last step, or by closing the window at any step.

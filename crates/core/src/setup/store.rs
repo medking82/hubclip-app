@@ -2,7 +2,7 @@
 use super::{Done, Present, Target};
 use crate::asking::same_serial;
 use crate::links::{self, Link, Links};
-use crate::local::{ScreenId, screens};
+use crate::local::{ScreenId, ScreenInfo, screens};
 use crate::monitor::Identity;
 use crate::settings::{Changes, MonitorChange};
 use crate::{address, config, hub::Model, live::Live, settings, tv::Pairing};
@@ -17,10 +17,11 @@ use zeroize::Zeroizing;
 const MARKER: &str = "setup-seen";
 const NEW: &str = "new ";
 
+/// The settings on disk and the copy used by the running workers.
 #[derive(Clone)]
-pub(crate) struct Store {
-    pub(crate) dir: PathBuf,
-    pub(crate) live: Arc<Live>,
+pub struct Store {
+    pub dir: PathBuf,
+    pub live: Arc<Live>,
 }
 
 impl Store {
@@ -245,7 +246,12 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn enable_screen(&self, screen: &ScreenId, enabled: bool) -> Result<()> {
+    /// Includes screens that are set up but switched off.
+    pub fn screens(&self) -> Vec<ScreenInfo> {
+        screens(&self.live.current().1.config)
+    }
+
+    pub fn enable_screen(&self, screen: &ScreenId, enabled: bool) -> Result<()> {
         self.transaction(|_| {
             let changes = match screen {
                 ScreenId::Tv => {
@@ -269,7 +275,7 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn remove_screen(&self, screen: &ScreenId) -> Result<()> {
+    pub fn remove_screen(&self, screen: &ScreenId) -> Result<()> {
         self.transaction(|saved| {
             let marker = self.dir.join(MARKER);
             if !exists(&marker) {

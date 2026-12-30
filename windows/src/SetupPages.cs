@@ -24,6 +24,7 @@ namespace HubClip
         readonly Button back, skip, second, primary;
         readonly Grid backFrame, skipFrame, secondFrame, primaryFrame;
         readonly Action refresh;
+        readonly FrameworkElement asking;
         Control first;
 
         public StackPanel Page { get; } = new StackPanel { Margin = new Thickness(6, 18, 6, 4) };
@@ -32,6 +33,8 @@ namespace HubClip
         public TextBox[] DigitBoxes { get; private set; }
         public CheckBox LoginSwitch { get; private set; }
         public event Action LoginChanged;
+        /// The choice among the screens found is another.
+        public event Action Chosen;
         public Control First => new Control[] { first, primary, second, back }.FirstOrDefault(
             control => control != null && control.IsEnabled && control.IsVisible);
         public string Joining => actions.FirstEditor == SetupActions.Editor.Digits && actions.Model.Locked
@@ -56,15 +59,20 @@ namespace HubClip
                 Step.TvFound => Found(),
                 Step.TvAllow => Waiting(),
                 Step.TvNone => Address(),
-                Step.HdmiPick => ChooseInput(),
+                Step.HdmiPick or Step.MonitorPick => ChooseInput(),
                 Step.HdmiTry => Countdown(),
                 Step.Learn => Learn(),
-                Step.LearnNone => ShowList(),
+                Step.MonitorAllow or Step.MonitorSilent or Step.LearnNone => ShowList(),
                 Step.Code => Code(),
                 Step.Join => Join(),
                 Step.Check => Check(),
-                Step.TvSearch or Step.Hdmi or Step.Learned or Step.LearnTrace => null,
+                Step.TvSearch or Step.Hdmi or Step.MonitorInput or Step.Learned or Step.LearnTrace => null,
             };
+            if (View.AsksMonitor)
+            {
+                asking = Wait(T("Asking the monitor", "正在问显示器"), SetupLook.Dim);
+                Add(Page, asking, 16);
+            }
             trouble = SetupLook.Text("", 15, 24, SetupLook.Strong);
             Add(Page, trouble, 16);
 
@@ -96,6 +104,7 @@ namespace HubClip
             ShowText(body, SetupWords.Body(View));
             ShowText(trouble, actions.Problem);
             refresh?.Invoke();
+            if (asking != null) asking.Visibility = Visible(View.MonitorBusy);
             UpdateFooter();
         }
 
@@ -113,12 +122,13 @@ namespace HubClip
             if (!sample && actions.PrimaryEnabled) actions.Primary(close).Go?.Invoke();
         }
 
-        public void Choose(int index)
+        void Choose(int port)
         {
-            actions.Port = index + 1;
-            for (var i = 0; i < Ports.Length; i++)
-                PaintTile((Border)Ports[i].Content, "HDMI " + (i + 1), i == index);
+            actions.Port = port;
+            for (var i = 0; i < Ports.Length; i++) PaintTile((Border)Ports[i].Content, PortName(actions.Ports[i]), actions.Ports[i] == port);
         }
+
+        string PortName(int port) => View.Step == Step.MonitorPick ? SetupWords.Input(port) : "HDMI " + port;
 
         static void SetPill(Button button, FrameworkElement frame, string label, bool enabled)
         {
@@ -155,28 +165,39 @@ namespace HubClip
 
         Action Found()
         {
-            var name = SetupLook.Text("", 16, 24, SetupLook.Strong, false);
-            var details = new StackPanel();
-            details.Children.Add(name);
-            details.Children.Add(SetupLook.Text("LG webOS", 14, 21, FontWeights.Normal, false, SetupLook.Dim));
-            var mark = new StatusMark(24) { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            mark.Show(Mark.Connected);
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(details);
-            Grid.SetColumn(mark, 1);
-            row.Children.Add(mark);
-            var face = Plate(20, SetupLook.Soft, row);
-            face.Padding = new Thickness(20, 14, 20, 14);
-            Add(Page, face, 20);
-
-            var other = Capsule(T("Not this one", "不是这台"), () => actions.Model.Send(Asks.NotThisTv), sample, Pill.Quiet);
+            var cards = new StackPanel();
+            Add(Page, cards, 16);
+            var other = Capsule(T("My screen isn't here", "没有我的屏幕"), () => actions.Model.Send(Asks.NotThisTv), sample, Pill.Quiet);
             var wrapper = Wrap(other, 22);
             wrapper.HorizontalAlignment = HorizontalAlignment.Left;
             wrapper.Margin = new Thickness(8, 8, 0, 0);
             Page.Children.Add(wrapper);
-            return () => { name.Text = View.TvName; other.IsEnabled = !Locked; };
+
+            string[] tvs = null, monitors = null;
+            Action paint = null;
+            void Fill()
+            {
+                // The search can go on after the first one is found.
+                if (tvs != null) actions.ChooseAll();
+                (tvs, monitors, paint) = (View.Tvs, View.Monitors, null);
+                cards.Children.Clear();
+                // Three cards still fit without scrolling.
+                var tight = tvs.Length + monitors.Length > 2;
+                void Put(string name, string kind, bool tv, int index)
+                {
+                    var (card, show) = Choice(name, kind, () => { actions.Toggle(tv, index); Update(); Chosen?.Invoke(); }, sample, tight);
+                    paint += () => show(tv ? actions.ChosenTv == index : actions.ChosenMonitors.Contains(index));
+                    Add(cards, card, cards.Children.Count == 0 ? 0 : tight ? 8 : 10);
+                }
+                for (var i = 0; i < tvs.Length; i++) Put(tvs[i], T("LG TV", "LG 电视"), true, i);
+                for (var i = 0; i < monitors.Length; i++) Put(monitors[i], T("Monitor, experimental", "显示器，实验功能"), false, i);
+            }
+            return () =>
+            {
+                if (tvs == null || !tvs.SequenceEqual(View.Tvs) || !monitors.SequenceEqual(View.Monitors)) Fill();
+                paint?.Invoke();
+                cards.IsEnabled = other.IsEnabled = !Locked;
+            };
         }
 
         Action Waiting()
@@ -199,21 +220,41 @@ namespace HubClip
 
         Action ChooseInput()
         {
+            var monitor = View.Step == Step.MonitorPick;
+            var columns = monitor ? 2 : 4;
             var grid = new Grid();
-            Ports = new RadioButton[4];
-            for (var i = 0; i < Ports.Length; i++)
-            {
-                var index = i;
-                var port = Port("HDMI " + (i + 1), () => { if (!sample) Choose(index); }, sample);
-                Ports[i] = port;
-                Column(grid, Wrap(port, 20), i, 10);
-            }
-            var selected = actions.Port - 1;
-            first = Ports[selected];
-            Ports[selected].IsChecked = true;
-            Choose(selected);
             Add(Page, grid, 22);
-            return () => grid.IsEnabled = !Locked;
+            int[] shown = null;
+            return () =>
+            {
+                grid.IsEnabled = !Locked;
+                var ports = actions.Ports;
+                if (shown != null && shown.SequenceEqual(ports)) return;
+                shown = ports;
+                grid.Children.Clear();
+                grid.RowDefinitions.Clear();
+                grid.ColumnDefinitions.Clear();
+                Ports = new RadioButton[ports.Length];
+                for (var i = 0; i < 2 * columns - 1; i++)
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(10) });
+                for (var i = 0; i < ports.Length; i++)
+                {
+                    var port = ports[i];
+                    Ports[i] = Port(PortName(port), monitor ? 56 : 64, () => { if (!sample) Choose(port); }, sample);
+                    var frame = Wrap(Ports[i], 20);
+                    if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    if (i >= columns) frame.Margin = new Thickness(0, 10, 0, 0);
+                    Grid.SetColumn(frame, i % columns * 2);
+                    Grid.SetRow(frame, i / columns);
+                    grid.Children.Add(frame);
+                }
+                first = null;
+                if (!(actions.SelectedPort is int selected)) return;
+                var chosen = Ports[Array.IndexOf(ports, selected)];
+                first = chosen;
+                chosen.IsChecked = true;
+                Choose(selected);
+            };
         }
 
         Action Countdown()

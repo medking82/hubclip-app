@@ -3,7 +3,7 @@ use super::{Connected, Digits, Host, InputTrial, Joined, Present, Target, Troubl
 use super::{MonitorError, MonitorTarget, ReadOnly, Store};
 use crate::hub::Model;
 use crate::learn::{self, Learned, Progress};
-use crate::monitor::Identity;
+use crate::monitor::{Identity, system};
 use crate::nearby::{self, Peer, Role};
 use crate::pairing::{Code, Failed, Join, Offer};
 use crate::resolver::Resolver;
@@ -15,8 +15,6 @@ use crate::{config, discover};
 use anyhow::{Context, Result, ensure};
 use std::cell::RefCell;
 use std::net::IpAddr;
-#[cfg(target_os = "linux")]
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -117,64 +115,32 @@ impl Host for System {
     }
 
     fn list_monitors(&self) -> Vec<MonitorTarget> {
-        #[cfg(target_os = "linux")]
-        {
-            let found = linux_monitors().unwrap_or_default();
-            found
-                .into_iter()
-                .map(|monitor| MonitorTarget {
-                    identity: monitor.identity,
-                    connector: monitor.connector,
-                })
-                .collect()
-        }
-        #[cfg(not(target_os = "linux"))]
-        Vec::new()
+        system::list()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|monitor| MonitorTarget {
+                identity: monitor.identity,
+                connector: monitor.connector,
+            })
+            .collect()
     }
 
     fn open_monitor(&self, target: &MonitorTarget) -> Result<ReadOnly, MonitorError> {
-        #[cfg(target_os = "linux")]
-        {
-            use crate::monitor::linux::{self, Bus, Error};
-            let found = linux_monitors().map_err(|_| MonitorError::Silent)?;
-            let mut matches = found
-                .iter()
-                .filter(|monitor| monitor.identity == target.identity);
-            let monitor = matches.next().ok_or(MonitorError::Silent)?;
-            if matches.next().is_some()
-                || matches!(&monitor.bus, Bus::Known(_)
-                if found.iter().any(|other| other.connector != monitor.connector && other.bus == monitor.bus))
-            {
-                return Err(MonitorError::Alike);
-            }
-            if monitor.connector != target.connector {
-                return Err(MonitorError::Silent);
-            }
-            linux::open_monitor(monitor, Path::new(linux::DEVICE_DIR))
-                .map(ReadOnly::new)
-                .map_err(|error| match error.downcast_ref::<Error>() {
-                    Some(Error::NoPermission) => MonitorError::Permission,
-                    Some(Error::AmbiguousBus) => MonitorError::Alike,
-                    // The step that asks for permission also loads the missing module.
-                    Some(Error::NoBus) if monitor.bus != Bus::None && !has_i2c_devices() => {
-                        MonitorError::Permission
-                    }
-                    _ => MonitorError::Silent,
-                })
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = target;
-            Err(MonitorError::Silent)
-        }
+        use system::Error;
+
+        system::open_for_setup(&target.identity, &target.connector)
+            .map(ReadOnly::new)
+            .map_err(|error| match error.downcast_ref::<Error>() {
+                Some(Error::NoPermission) => MonitorError::Permission,
+                Some(Error::Ambiguous | Error::AmbiguousBus | Error::AmbiguousPath) => {
+                    MonitorError::Alike
+                }
+                _ => MonitorError::Silent,
+            })
     }
 
     fn save_monitor(&self, id: &Identity, input: u8) -> Result<()> {
-        #[cfg(target_os = "linux")]
-        let connected: Vec<_> = linux_monitors()?.into_iter().map(|m| m.identity).collect();
-        #[cfg(not(target_os = "linux"))]
-        let connected = [];
-
+        let connected: Vec<_> = system::list()?.into_iter().map(|m| m.identity).collect();
         self.store.monitor(id, input, &connected)
     }
 
@@ -348,17 +314,6 @@ impl Host for System {
         }
         Ok(Joined { target, hub, peer })
     }
-}
-
-#[cfg(target_os = "linux")]
-fn has_i2c_devices() -> bool {
-    Path::new("/sys/class/i2c-dev").exists()
-}
-
-#[cfg(target_os = "linux")]
-fn linux_monitors() -> Result<Vec<crate::monitor::linux::ListedMonitor>> {
-    use crate::monitor::linux;
-    linux::list_monitors(Path::new(linux::DRM_DIR))
 }
 
 fn sync_host(role: Role, peer: &Peer) -> Result<Option<&str>> {

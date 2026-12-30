@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class WizardControls {
     enum Target: Hashable {
-        case close, start, joinCard, otherTV, address, port(Int), digit(Int)
+        case close, start, joinCard, tv(Int), monitor(Int), otherTV, address, port(Int), digit(Int)
         case row(Int), paste, login, back, skip, second, main
 
         var isEditor: Bool {
@@ -25,6 +25,9 @@ final class WizardControls {
     var keyboard = false
     var address: String
     var port = 1
+    /// One TV at most, and any number of monitors.
+    private(set) var chosenTV: Int?
+    private(set) var chosenMonitors: Set<Int> = []
     var digits: [String]
     var pasteAllowed: Bool
     var login: Bool
@@ -40,12 +43,13 @@ final class WizardControls {
         self.digits = (Array(digits.prefix(6)).map(String.init) + Array(repeating: "", count: 6)).prefix(6).map { $0 }
         self.pasteAllowed = pasteAllowed
         self.login = login
+        chooseAll()
     }
 
     var view: SetupView { model.view }
     var hasBack: Bool {
         switch view.step {
-        case .tvSearch, .tvFound, .tvAllow, .tvNone, .hdmiPick, .hdmiTry, .learn, .learnNone, .code, .join, .check: true
+        case .tvSearch, .tvFound, .tvAllow, .tvNone, .hdmiPick, .hdmiTry, .monitorPick, .monitorSilent, .learn, .learnNone, .code, .join, .check: true
         default: false
         }
     }
@@ -53,18 +57,21 @@ final class WizardControls {
         switch view.step {
         case .hdmiTry, .learned, .check: nil
         case .welcome: words("Just use the clipboard here")
+        case .monitorInput, .monitorPick, .monitorSilent: words("Skip This One")
         case .learnTrace: words("Don't follow the button")
         default: words("Skip This Step")
         }
     }
     var primary: (String, SetupAsk)? {
         switch view.step {
-        case .tvFound: (words("Connect"), .useTv(0))
+        case .tvFound: (words("Continue"), chosen)
         case .tvNone: address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? (words("Search Again"), .findTv)
             : (words("Connect"), .useAddress(address.trimmingCharacters(in: .whitespacesAndNewlines)))
-        case .hdmi: (words("Yes"), .confirmInput)
+        case .hdmi, .monitorInput: (words("Yes"), .confirmInput)
         case .hdmiPick: (words("Switch and See"), .tryInput(UInt8(port)))
+        case .monitorPick: (words("Use This One"), .useMonitorInput(UInt8(selectedPort ?? 0)))
+        case .monitorSilent: (words("Try Again"), .retryMonitor)
         case .hdmiTry: (words("I See It"), .sawIt)
         case .learnNone: (words("Press Again"), .learn)
         case .learned: (words("Continue"), .showDigits)
@@ -77,7 +84,7 @@ final class WizardControls {
     }
     var secondary: (String, SetupAsk)? {
         switch view.step {
-        case .hdmi: (words("No, let me choose"), .pickInput)
+        case .hdmi, .monitorInput: (words("No, let me choose"), .pickInput)
         case .learned: (words("Press Again"), .learn)
         case .code where !view.digitsOver: (words("New Digits"), .newDigits)
         default: nil
@@ -89,10 +96,46 @@ final class WizardControls {
         return view.step == .check && loginFailed ? words.trouble(.couldNotSave) : ""
     }
 
+    var ports: [Int] { view.step == .monitorPick ? view.monitorInputs.map(Int.init) : Array(1...4) }
+    /// The inputs a monitor lists can arrive after its page.
+    var selectedPort: Int? {
+        if ports.contains(port) { return port }
+        let reported = view.monitorInput.map(Int.init)
+        return reported.flatMap { ports.contains($0) ? $0 : nil } ?? ports.first
+    }
+
+    private var chosen: SetupAsk {
+        if let chosenTV, view.monitors.isEmpty { return .useTv(UInt64(chosenTV)) }
+        return .useScreens(tv: chosenTV.map(UInt64.init), monitors: chosenMonitors.sorted().map(UInt64.init))
+    }
+
+    /// The names in the picture, the TV first.
+    var chosenScreens: [WizardPicture.Found] {
+        view.tvs.indices.filter { $0 == chosenTV }.map { .init(tv: true, name: view.tvs[$0]) }
+            + view.monitors.indices.filter(chosenMonitors.contains).map { .init(tv: false, name: view.monitors[$0]) }
+    }
+
+    func chooseAll() {
+        chosenTV = view.tvs.isEmpty ? nil : 0
+        chosenMonitors = Set(view.monitors.indices)
+    }
+
+    func chooseNothing() {
+        chosenTV = nil
+        chosenMonitors = []
+    }
+
     func enabled(_ target: Target) -> Bool {
         if target == .close || target == .login { return true }
         if model.locked { return false }
-        return target != .main || view.step != .join || digits.allSatisfy { !$0.isEmpty }
+        guard target == .main else { return true }
+        if view.monitorBusy { return false }
+        return switch view.step {
+        case .join: digits.allSatisfy { !$0.isEmpty }
+        case .tvFound: chosenTV != nil || !chosenMonitors.isEmpty
+        case .monitorPick: selectedPort != nil
+        default: true
+        }
     }
 
     func refreshSystemRows() {
@@ -114,9 +157,11 @@ final class WizardControls {
         case .close: close()
         case .start: model.send(.findTv)
         case .joinCard: model.send(.goJoin)
+        case let .tv(n): chosenTV = chosenTV == n ? nil : n
+        case let .monitor(n): chosenMonitors.formSymmetricDifference([n])
         case .otherTV: model.send(.notThisTv)
         case let .port(n): port = n
-        case let .row(n): model.open([.tv, .input, .hub, .peer][n])
+        case let .row(n): model.open([.screens, .hub, .peer][n])
         case .paste: openPermissionPane("Privacy_Accessibility")
         case .login: setLogin(!login)
         case .back: model.send(.back)
@@ -136,7 +181,9 @@ final class WizardControls {
         switch view.step {
         case .tvNone: address = ""
         case .join: digits = Array(repeating: "", count: 6)
+        case .tvFound: chooseAll()
         case .hdmiPick: port = min(4, max(1, Int(view.input ?? 1)))
+        case .monitorPick: port = view.monitorInput.map(Int.init) ?? 0
         default: break
         }
         refreshSystemRows()
@@ -148,7 +195,7 @@ final class WizardControls {
         let first: Target? = switch view.step {
         case .welcome: .start
         case .tvNone: .address
-        case .hdmiPick: .port(port)
+        case .hdmiPick, .monitorPick: selectedPort.map(Target.port)
         case .join: .digit(0)
         default: nil
         }
@@ -160,9 +207,9 @@ final class WizardControls {
         var items: [Target] = [.close]
         switch view.step {
         case .welcome: items += [.start, .joinCard]
-        case .tvFound: items += [.otherTV]
+        case .tvFound: items += view.tvs.indices.map(Target.tv) + view.monitors.indices.map(Target.monitor) + [.otherTV]
         case .tvNone: items += [.address]
-        case .hdmiPick: items += (1...4).map(Target.port)
+        case .hdmiPick, .monitorPick: items += ports.map(Target.port)
         case .join: items += (0..<6).map(Target.digit)
         case .check:
             items += view.checked.indices.filter { !view.checked[$0] }.map(Target.row)
@@ -204,8 +251,9 @@ final class WizardControls {
         case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow:
             switch focus {
             case let .port(n):
+                guard let index = ports.firstIndex(of: n) else { return false }
                 let previous = [kVK_LeftArrow, kVK_UpArrow].contains(Int(event.keyCode))
-                port = (n + (previous ? 2 : 0)) % 4 + 1
+                port = ports[(index + (previous ? ports.count - 1 : 1)) % ports.count]
                 focus = .port(port)
             case let .digit(i) where Int(event.keyCode) == kVK_LeftArrow:
                 focus = .digit(max(0, i - 1))

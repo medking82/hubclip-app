@@ -2,35 +2,37 @@ import SwiftUI
 
 extension WizardView {
     private var rowNames: [String] {
-        ["TV", "This Mac's picture", "Hub button", "Other computer", "Paste for you", "Open at login"]
+        ["Screens", "Hub button", "Other computer", "Paste for you", "Open at login"]
     }
 
     var checkRows: some View {
         let values = [
-            words("%@, connected", view.tvName), view.hdmiName,
-            words(view.replug ? "Works; a replug may switch too" : "Known"),
+            "", words(view.replug ? "Works; a replug may switch too" : "Known"),
             words("%@, shares the clipboard", view.peer ?? words("Other one")),
         ]
         return VStack(spacing: 0) {
-            ForEach(0..<4, id: \.self) { index in
+            ForEach(view.screens, id: \.id) { screen in
+                checkRow(screen.name, screen.enabled ? .ready : .off, words.input(of: screen), long: true) {}
+            }
+            ForEach(view.screens.isEmpty ? 0..<3 : 1..<3, id: \.self) { index in
                 let ready = view.checked[index]
-                checkRow(index, ready ? .ready : .missing, ready ? values[index] : words("Skipped")) {
+                checkRow(words(rowNames[index]), ready ? .ready : .missing, ready ? values[index] : words("Skipped")) {
                     if !ready {
                         pill(words("Set Up Now"), .row(index), kind: .small)
                             .accessibilityLabel(words("%@, %@", words("Set Up Now"), words(rowNames[index])))
                     }
                 }
             }
-            checkRow(4, controls.pasteAllowed ? .ready : .notAllowed,
+            checkRow(words(rowNames[3]), controls.pasteAllowed ? .ready : .notAllowed,
                      words(controls.pasteAllowed ? "Allowed" : "Not yet, and you may leave it")) {
                 if !controls.pasteAllowed {
                     pill(words("Allow"), .paste, kind: .small)
-                        .accessibilityLabel(words("%@, %@", words("Allow"), words(rowNames[4])))
+                        .accessibilityLabel(words("%@, %@", words("Allow"), words(rowNames[3])))
                 }
             }
-            checkRow(5, controls.login ? .ready : .off, "") {
+            checkRow(words(rowNames[4]), controls.login ? .ready : .off, "") {
                 Toggle(isOn: Binding(get: { controls.login }, set: { controls.setLogin($0) })) {
-                    Text(words(rowNames[5]))
+                    Text(words(rowNames[4]))
                 }
                 .toggleStyle(WizardSwitch(colors: colors, still: still || controls.sample))
                 .labelsHidden()
@@ -44,17 +46,20 @@ extension WizardView {
         }
     }
 
-    private func checkRow<Accessory: View>(_ index: Int, _ status: Mark, _ value: String,
+    private func checkRow<Accessory: View>(_ name: String, _ status: Mark, _ value: String, long: Bool = false,
                                            @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack(spacing: 12) {
             mark(status)
-            Text(words(rowNames[index])).font(.system(size: 15, weight: .medium)).fixedSize(horizontal: true, vertical: false)
+            Text(name).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                .layoutPriority(long ? 0 : 1)
+            Spacer(minLength: 0)
             Text(value).font(.system(size: 15)).foregroundStyle(colors.dim)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .layoutPriority(long ? 1 : 0)
             accessory()
         }
-        .frame(height: 42)
+        // Three screens still fit without scrolling.
+        .frame(height: view.screens.count > 2 ? 36 : 42)
     }
 
     enum Mark: String {

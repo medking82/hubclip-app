@@ -128,10 +128,11 @@ namespace HubClip
         void Poll(TimeSpan elapsed)
         {
             if (!IsOpen) return;
-            var quick = View.Joining || (View.Step switch
+            var quick = View.Joining || View.MonitorBusy || (View.Step switch
             {
                 Step.TvSearch or Step.TvAllow or Step.HdmiTry or Step.Learn or Step.Code => true,
-                Step.Welcome or Step.TvFound or Step.TvNone or Step.Hdmi or Step.HdmiPick or Step.Learned
+                Step.Welcome or Step.TvFound or Step.TvNone or Step.Hdmi or Step.HdmiPick
+                    or Step.MonitorAllow or Step.MonitorInput or Step.MonitorPick or Step.MonitorSilent or Step.Learned
                     or Step.LearnNone or Step.LearnTrace or Step.Join or Step.Check => false,
             });
             var remaining = TimeSpan.FromMilliseconds(quick ? 200 : 1000) - elapsed;

@@ -79,18 +79,10 @@ struct SettingsView: View {
                     permission("Pasting for you", canPasteHint, "Privacy_Accessibility")
                 }
             }
-            if hub.follows {
-                Section("TV") {
-                    LabeledContent {
-                        Button("Pair Again") { hub.pairTelevision() }.disabled(hub.busy)
-                    } label: {
-                        Text(verbatim: hub.name).lineLimit(1)
-                        switch hub.television {
-                        case .connecting: Text("Connecting")
-                        case .connected: Text("Connected")
-                        case let .unreachable(reason): Text(verbatim: reason)
-                        }
-                    }
+            Section("Screens") {
+                ForEach(hub.screens, id: \.id) { row($0) }
+                if let openSetup {
+                    LabeledContent("Add a Screen") { Button("Search (screens)") { openSetup(.screens) } }
                 }
             }
             Section("HubClip") {
@@ -122,6 +114,39 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             readSystemSettings()
             if !sample { clips.checkPermission() }
+        }
+    }
+
+    private func row(_ screen: Screen) -> some View {
+        let words = WizardWords()
+        let isTV = screen.id == .tv
+        let input = words.input(of: screen)
+        return LabeledContent {
+            HStack(spacing: 10) {
+                if isTV, screen.enabled { Button("Pair Again") { hub.pairTelevision() } }
+                Button { hub.remove(screen.id) } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .help(words("Remove %@", screen.name))
+                    .accessibilityLabel(words("Remove %@", screen.name))
+                // The core owns the state, also after an error.
+                Toggle(isOn: Binding { screen.enabled } set: { hub.follow(screen.id, $0) }) {
+                    Text(verbatim: words("Let %@ follow the hub's button", screen.name))
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+            }
+            .disabled(hub.busy)
+        } label: {
+            Text(verbatim: screen.name).lineLimit(1)
+            Text(verbatim: isTV ? "\(words("LG TV")) · \(input)" : "\(words("Monitor")) · \(input) · \(words("experimental"))")
+            if isTV, screen.enabled {
+                switch hub.television {
+                case .connecting: Text("Connecting")
+                case .connected: Text("Connected")
+                case let .unreachable(reason): Text(verbatim: reason)
+                }
+            }
         }
     }
 

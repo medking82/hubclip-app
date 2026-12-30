@@ -12,6 +12,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Path = System.Windows.Shapes.Path;
 using static HubClip.Words;
 
 namespace HubClip
@@ -28,9 +29,12 @@ namespace HubClip
         /// As shown, and as last saved.
         Preferences preferences, kept;
         StackPanel cards, appearance;
-        FrameworkElement clipboard, updates, tv, linked;
-        TextBlock tvName, tvState, linkState, updateState;
-        bool saving, pairing, clearing, closing;
+        FrameworkElement clipboard, updates, linked;
+        TextBlock linkState, updateState;
+        StackPanel screens;
+        string shownScreens;
+        Action showScreens;
+        bool saving, pairing, clearing, closing, changing;
         CheckBox login;
 
         public Settings(Action<double> tint = null, Action<Window, bool> previewPanel = null, bool snapshot = false, Action<Item?> openSetup = null)
@@ -152,16 +156,11 @@ namespace HubClip
             version.Children.Add(updateState);
             update.Children.Add(Line(version, Button(T("Check Now", "立即检查"), LookForUpdate)));
 
-            var television = Section(T("TV", "电视"));
-            tv = (FrameworkElement)cards.Children[cards.Children.Count - 1];
-            tv.IsEnabled = !pairing;
-            tvName = Look.Text("");
-            tvName.TextWrapping = TextWrapping.Wrap;
-            tvState = Look.Text("", 13, 0.75);
-            var state = new StackPanel();
-            state.Children.Add(tvName);
-            state.Children.Add(tvState);
-            television.Children.Add(Line(state, Button(T("Pair Again", "重新配对"), Pair)));
+            var section = Section(T("Screens", "屏幕"));
+            screens = new StackPanel();
+            section.Children.Add(screens);
+            section.Children.Add(Line(T("Add a Screen", "添加屏幕"), Button(T("Search", "查找"), () => openSetup?.Invoke(Item.Screens))));
+            (shownScreens, showScreens) = (null, null);
             Status();
             Enabled();
             Content = new ScrollViewer { Focusable = false, Content = cards, Foreground = Look.Ink(), Template = scrollLook, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -174,10 +173,83 @@ namespace HubClip
             linkState.Text = Connection(state.Linked == true);
             updates.Visibility = state.Update != null ? Visibility.Visible : Visibility.Collapsed;
             updateState.Text = UpdateWords(state);
-            tv.Visibility = state.Tv ? Visibility.Visible : Visibility.Collapsed;
-            tvName.Text = state.TvName ?? T("LG TV", "LG 电视");
-            tvState.Text = pairing ? T("Pairing…", "正在配对…") : state.TvReachable.HasValue
-                ? Connection(state.TvReachable.Value) : T("Connecting…", "正在连接…");
+            var now = string.Join("\n", state.Screens.Select(screen => screen.Key + screen.Name));
+            if (shownScreens != now)
+            {
+                (shownScreens, showScreens) = (now, null);
+                screens.Children.Clear();
+                foreach (var screen in state.Screens) screens.Children.Add(ScreenRow(screen.Key));
+            }
+            showScreens?.Invoke();
+            screens.IsEnabled = !changing && !pairing;
+        }
+
+        FrameworkElement ScreenRow(string key)
+        {
+            var known = Core.State.Screens.First(screen => screen.Key == key);
+            var labels = new StackPanel();
+            var name = Look.Text(known.Name);
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            var detail = Look.Text("", 13, 0.75);
+            detail.TextWrapping = TextWrapping.Wrap;
+            var link = Look.Text("", 13, 0.75);
+            labels.Children.Add(name);
+            labels.Children.Add(detail);
+            labels.Children.Add(link);
+
+            var controls = new StackPanel { Orientation = Orientation.Horizontal };
+            var pair = Button(T("Pair Again", "重新配对"), Pair);
+            var bin = new Path
+            {
+                Data = Geometry.Parse("M3,5 H15 M7,5 V3 H11 V5 M4.5,5 L5.2,15 H12.8 L13.5,5"), Stroke = Look.Ink(), StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+                Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
+            var remove = Look.Springy(new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Brushes.Transparent, Child = bin },
+                () => Change(screen => Core.Remove(screen), key));
+            remove.Focusable = true;
+            remove.Margin = new Thickness(6, 0, 8, 0);
+            var removes = T("Remove ", "移除 ") + known.Name;
+            remove.ToolTip = removes;
+            AutomationProperties.SetName(remove, removes);
+            var showing = true;
+            var follows = Check(string.Format(T("Let {0} follow the hub's button", "让 {0} 跟着 Hub 按钮切"), known.Name), known.Enabled, on =>
+            {
+                if (!showing) Change(screen => Core.Enable(screen, on), key);
+            });
+            controls.Children.Add(pair);
+            controls.Children.Add(remove);
+            controls.Children.Add(follows);
+            showScreens += () =>
+            {
+                var state = Core.State;
+                var screen = state.Screens.First(one => one.Key == key);
+                var input = SetupWords.InputOf(screen);
+                detail.Text = screen.IsTv ? T("LG TV", "LG 电视") + " · " + input
+                    : T("Monitor", "显示器") + " · " + input + " · " + T("experimental", "实验功能");
+                link.Text = pairing ? T("Pairing…", "正在配对…") : state.TvReachable.HasValue
+                    ? Connection(state.TvReachable.Value) : T("Connecting…", "正在连接…");
+                pair.Visibility = link.Visibility = screen.IsTv && screen.Enabled ? Visibility.Visible : Visibility.Collapsed;
+                // The core owns the switch, also after an error.
+                showing = true;
+                follows.IsChecked = screen.Enabled;
+                showing = false;
+            };
+            return Line(labels, controls);
+        }
+
+        async void Change(Func<ScreenInfo, Task> change, string key)
+        {
+            var screen = Core.State.Screens.FirstOrDefault(one => one.Key == key);
+            if (changing || screen == null) return;
+            changing = true;
+            var focused = Keyboard.FocusedElement as UIElement;
+            screens.IsEnabled = false;
+            try { await change(screen); }
+            catch (Exception e) { Notice.Show(e.Message); }
+            finally { changing = false; Status(); }
+            // The keyboard lost its place while the rows were off.
+            if (IsActive && focused != null && focused.IsVisible) focused.Focus();
         }
 
         static string UpdateWords(State state)
@@ -247,11 +319,10 @@ namespace HubClip
         {
             if (pairing) return;
             pairing = true;
-            tv.IsEnabled = false;
             Status();
             try { await Core.Pair(); }
             catch (Exception e) { Notice.Show(e.Message); }
-            finally { pairing = false; tv.IsEnabled = true; Status(); }
+            finally { pairing = false; Status(); }
         }
 
         void SetLogin(bool start)

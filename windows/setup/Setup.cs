@@ -22,8 +22,9 @@ namespace HubClip
     {
         const string App = "HubClip.exe";
         const string Dll = "hubclip_core_windows.dll";
+        const string Command = "hubclip-command.exe";
         const string Installer = "HubClipSetup.exe";
-        static readonly string[] Carried = { App, Dll, "LICENSE.txt", "THIRD-PARTY.txt" };
+        static readonly string[] Carried = { App, Dll, Command, "LICENSE.txt", "THIRD-PARTY.txt" };
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HubClip";
         static string Folder => WindowsInstall.ProgramFolder;
         static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HubClip.lnk");

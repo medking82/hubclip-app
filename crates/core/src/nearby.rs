@@ -6,12 +6,13 @@ use crate::pairing::{Failed, random};
 use crate::socket_io::{self, TransferError};
 use anyhow::{Result, anyhow, bail, ensure};
 use mdns_sd::{
-    IfKind, IfPredicate, Receiver, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent,
-    ServiceInfo,
+    HostnameResolutionEvent, IfKind, IfPredicate, Receiver, ResolvedService, ScopedIp,
+    ServiceDaemon, ServiceEvent, ServiceInfo,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{OnceLock, mpsc};
 use std::thread;
@@ -25,6 +26,8 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const MAX_FRAME: usize = 4096;
 pub(crate) const POLL: Duration = Duration::from_millis(25);
 const DIAL: Duration = Duration::from_millis(300);
+/// For a name, in milliseconds.
+const LOOK_UP: u64 = 1500;
 const SLOTS_PER_DIRECTION: usize = 2;
 const MAX_TARGETS: usize = 32;
 const SELECTED: &[u8] = &[1];
@@ -109,6 +112,34 @@ pub(crate) fn local_host(host: &str) -> Option<&str> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-'))
     .then_some(name)
+}
+
+/// Whether this is Linux without Avahi, as servers are. Nobody there finds or
+/// answers for `.local` names.
+pub(crate) fn linux_without_names() -> bool {
+    cfg!(target_os = "linux") && !Path::new("/run/avahi-daemon/socket").exists()
+}
+
+/// Asks the local network for a `.local` name.
+pub(crate) fn look_up(host: &str) -> Option<Ipv4Addr> {
+    let daemon = ServiceDaemon::new().ok()?;
+    let found = daemon
+        .disable_interface(IfKind::IPv6)
+        .and_then(|()| daemon.resolve_hostname(&format!("{host}."), Some(LOOK_UP)))
+        .ok()
+        .and_then(|events| {
+            events.iter().find_map(|event| match event {
+                HostnameResolutionEvent::AddressesFound(_, found) => {
+                    found.iter().find_map(|ip| match ip {
+                        ScopedIp::V4(ip) => Some(*ip.addr()).filter(|ip| eligible((*ip).into())),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            })
+        });
+    let _ = daemon.shutdown();
+    found
 }
 
 /// Answers for this computer's name on the local network until it is dropped.

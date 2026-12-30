@@ -3,7 +3,7 @@
 //! Names on the local network sometimes fail to resolve for a few seconds, so
 //! the last address is kept. Whoever connects checks what answers there: the
 //! TV by its certificate, the other computer by the shared key.
-use crate::{config, resolver::Resolver, stop::Stop};
+use crate::{config, nearby, resolver::Resolver, stop::Stop};
 use anyhow::{Context, Result, anyhow, ensure};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -191,6 +191,13 @@ fn connecting(error: &io::Error) -> bool {
 }
 
 pub(crate) fn resolve(host: &str, port: u16) -> Result<Vec<IpAddr>> {
+    // There the system could only ask the internet for a `.local` name.
+    if nearby::linux_without_names()
+        && let Some(name) = nearby::local_host(host)
+        && let Some(found) = nearby::look_up(name)
+    {
+        return Ok(vec![found.into()]);
+    }
     let found = (host, port)
         .to_socket_addrs()
         .with_context(|| format!("finding {host}"))?;

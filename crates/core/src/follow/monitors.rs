@@ -2,7 +2,7 @@ use crate::Event;
 use crate::asking::{Answer, Handler, Request};
 use crate::config::MonitorConfig;
 use crate::live::Live;
-use crate::monitor::{Ignored, Unconfirmed};
+use crate::monitor::{Ignored, Monitor, Unconfirmed, system};
 use crate::screen::{Press, Screen, Switched};
 use crate::stop::Stop;
 use anyhow::Result;
@@ -34,43 +34,25 @@ pub(super) fn backend(
     configs: &[MonitorConfig],
     report: &dyn Report,
 ) -> Option<&'static Open<'static>> {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = (configs, report);
-        Some(&open_linux)
+    if system::SUPPORTED {
+        return Some(&open_system);
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        for config in configs {
-            report(Event::Note(format!(
-                "monitor {}: monitors are not supported on this system yet",
-                label(config)
-            )));
-        }
-        None
+    for config in configs {
+        report(Event::Note(format!(
+            "monitor {}: monitors are not supported on this system yet",
+            label(config)
+        )));
     }
+    None
 }
 
-#[cfg(target_os = "linux")]
-fn open_linux(config: &MonitorConfig, press: Press<'_>) -> Result<Option<Box<dyn Screen>>> {
-    use crate::monitor::{Found, Monitor, find_monitor, linux};
-    use anyhow::bail;
-    use std::path::Path;
-
-    let listed = linux::list_monitors(Path::new(linux::DRM_DIR))?;
-    let identities: Vec<_> = listed
-        .iter()
-        .map(|monitor| monitor.identity.clone())
-        .collect();
-    let index = match find_monitor(&config.identity(), &identities) {
-        Found::One(index) => index,
-        Found::Missing => bail!("the monitor was not found"),
-        Found::Ambiguous => bail!("more than one monitor has this identity"),
-    };
+fn open_system(config: &MonitorConfig, press: Press<'_>) -> Result<Option<Box<dyn Screen>>> {
+    let listed = system::list()?;
+    let monitor = system::select(&listed, &config.identity())?;
     if !press.counts() {
         return Ok(None);
     }
-    let connection = linux::open_monitor(&listed[index], Path::new(linux::DEVICE_DIR))?;
+    let connection = system::open(monitor)?;
     Ok(Some(Box::new(Monitor::new(connection, config.input))))
 }
 

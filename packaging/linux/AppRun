@@ -5,6 +5,10 @@ set -eu
 from=$(dirname "$(readlink -f "$0")")/hubclip
 case "${1-}" in
 "")
+	if grep -qs '^WantedBy=default.target' "$HOME/.config/systemd/user/hubclip.service"; then
+		echo "HubClip is installed here without its window. To add it, run this file again with: install --desktop" >&2
+		exit 1
+	fi
 	installed=$("$HOME/.local/bin/hubclip" --version 2>/dev/null) || installed=0
 	mine=$("$from/hubclip" --version)
 	newest=$(printf '%s\n' "$installed" "$mine" | sort -V | tail -1)
@@ -18,6 +22,10 @@ case "${1-}" in
 	fi
 	exec "$HOME/.local/bin/hubclip-window"
 	;;
-install | uninstall) exec "$from/$1.sh" ;;
+install | uninstall)
+	script=$1
+	shift
+	exec "$from/$script.sh" "$@"
+	;;
 *) exec "$from/hubclip" "$@" ;;
 esac

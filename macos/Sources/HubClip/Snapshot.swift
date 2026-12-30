@@ -5,9 +5,10 @@
     /// `HubClip --snapshot folder` draws the interface with sample content.
     @MainActor
     enum Snapshot {
-        static func runIfAsked(hub: HubModel) -> Bool {
+        static func runIfAsked() -> Bool {
             let arguments = CommandLine.arguments
             guard let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count else { return false }
+            let hub = HubModel(screens: WizardSamples.screens(WizardWords()))
             let folder = URL(filePath: arguments[i + 1])
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let now = UInt64(Date.now.timeIntervalSince1970 * 1000)

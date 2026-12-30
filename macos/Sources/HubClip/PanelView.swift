@@ -153,8 +153,10 @@ struct PanelView: View {
 
     private var status: LocalizedStringKey {
         if let problem = clips.problem ?? hub.problem { return "\(problem)" }
-        if !hub.follows { return "Clipboard only, no TV set up" }
-        if case .unreachable = hub.television { return "TV not reachable" }
+        if !hub.anyFollows {
+            return hub.screens.isEmpty ? "Clipboard only, no screen set up" : "Clipboard only, screen switching is off"
+        }
+        if hub.follows, case .unreachable = hub.television { return "TV not reachable" }
         return switch hub.side {
         case .here: "Keyboard and mouse are here"
         case .away: "Keyboard and mouse are on the other computer"

@@ -108,11 +108,12 @@ extension SetupView {
     static var welcome: Self {
         Self(step: .welcome, joined: false, tvs: [], tv: nil, input: nil, secondsLeft: 0,
              presses: 0, settling: false, side: nil, digits: nil, joining: false, peer: nil,
-             done: SetupDone(tv: false, input: false, hub: false, peer: false), replug: false, trouble: nil)
+             done: SetupDone(tv: false, input: false, hub: false, peer: false), replug: false, trouble: nil,
+             monitors: [], monitor: nil, monitorInput: nil, monitorInputs: [], monitorBusy: false, screens: [])
     }
 
     fileprivate var pollInterval: Duration {
-        if joining { return .milliseconds(200) }
+        if joining || monitorBusy { return .milliseconds(200) }
         switch step {
         case .tvSearch, .tvAllow, .hdmiTry, .learn, .code: return .milliseconds(200)
         default: return .seconds(1)

@@ -7,6 +7,8 @@
 - [Let the TV follow the button](#let-the-tv-follow-the-button)
 - [Let a monitor follow the button](#let-a-monitor-follow-the-button)
 - [Share the clipboard between the computers](#share-the-clipboard-between-the-computers)
+- [Use it from the terminal](#use-it-from-the-terminal)
+- [Let an AI tool use the clipboard](#let-an-ai-tool-use-the-clipboard)
 - [Permissions you are asked for](#permissions-you-are-asked-for)
 - [Privacy](#privacy)
 - [Updating and removing](#updating-and-removing)
@@ -38,7 +40,7 @@ To have HubClip start with your Mac, turn on Open at login in its settings. On U
 
 The wizard opens by itself on a computer where nothing is set up yet. To open it later, choose Open next to Setup in HubClip's settings. You can skip any step.
 
-1. **On the first computer,** have the TV on and its remote at hand. HubClip finds the TV; choose Allow on the TV, then confirm the HDMI input. If the TV is not found, type its address, which its network settings show.
+1. **On the first computer,** have the TV on and its remote at hand. HubClip lists the screens it finds; keep the ones that should follow the button. Choose Allow on the TV, then confirm the HDMI input. If the TV is not found, type its address, which its network settings show.
 2. Press the hub's button four times when asked, so that HubClip knows it. Both computers must be on and joined to the hub.
 3. The wizard then shows six digits. They work once, for ten minutes.
 4. **On the other computer,** open HubClip, choose Join the other computer and type the digits. The TV and button settings come along, and both start sharing the clipboard. The TV asks once more; choose Allow.
@@ -96,13 +98,13 @@ The [wizard](#set-up-with-the-wizard) does this for you. By hand, do this on bot
    ~/.local/bin/hubclip pair
    ```
 
-   Windows: restart HubClip, open its settings and choose Pair Again under TV.
+   Windows: restart HubClip, open its settings and choose Pair Again under Screens.
 
 3. Restart HubClip and try the button on the hub.
 
 ## Let a monitor follow the button
 
-Ordinary monitors can follow the hub button on Ubuntu. This is experimental and hasn't been tried on a real monitor yet. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked. For now the other computer has to run Ubuntu too. Open Settings → Screens → Add a Screen to find it again.
+Ordinary monitors can follow the hub button on all three systems. This is experimental and hasn't been tried on a real monitor yet. On a Mac it needs Apple silicon, and some built-in HDMI ports may not pass the commands on. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked, with the same version of HubClip. To find it again, open HubClip's settings and choose Search next to Add a Screen. Once a monitor is set up, HubClip 0.3.2 and older no longer start with that settings file; remove the monitor in the settings before going back to one of them.
 
 ## Share the clipboard between the computers
 
@@ -144,6 +146,97 @@ The computer without `peer` waits for the other one. If its firewall is on, let 
 
 To stop sharing, write `sync = false` below `[clipboard]`.
 
+## Use it from the terminal
+
+HubClip has a command for the clipboard on all three systems. It talks to the HubClip that is running, so HubClip must be open; on Ubuntu its service is enough.
+
+| | The full command |
+|---|---|
+| Mac | `/Applications/HubClip.app/Contents/MacOS/hubclip-command` |
+| Ubuntu | `~/.local/bin/hubclip` |
+| Windows | `%LOCALAPPDATA%\Programs\HubClip\hubclip-command.exe` |
+
+It is written as `hubclip` below.
+
+| Command | What it does |
+|---|---|
+| `hubclip copy "text"` | copies a text, here and on the linked computers |
+| `cat notes.txt \| hubclip copy` | copies what is piped in, a text or a PNG |
+| `hubclip copy --file picture.png` | copies what is in a text file or a PNG |
+| `hubclip paste` | prints the newest entry; `hubclip paste > picture.png` saves a picture |
+| `hubclip list` | shows the history with an id for each entry; `--json` for scripts, `-n 10` for the newest ten |
+| `hubclip paste 1a2b` | prints the entry whose id begins with `1a2b` |
+| `hubclip pin 1a2b`, `unpin`, `remove` | pins, unpins or removes that entry |
+| `hubclip clear` | clears the history on this and the linked computers, except pinned entries |
+| `hubclip link` | shows six digits to type on the other computer; `hubclip link 123456` joins one that shows them |
+| `hubclip status` | shows where the clipboard, the hub and the TV stand |
+
+In Windows PowerShell 5.1, text piped to the command loses Chinese and other letters outside English. Give the text in quotes or use `--file` there.
+
+### Ubuntu without a desktop
+
+A server or any other Ubuntu computer without a screen can share the clipboard too. It needs neither a hub nor a TV. You copy and paste there with the commands above.
+
+1. Download the AppImage there and install it without the window:
+
+   ```bash
+   chmod +x HubClip-x86_64.AppImage
+   ./HubClip-x86_64.AppImage install --headless
+   ```
+
+   If it says that FUSE is missing, put `APPIMAGE_EXTRACT_AND_RUN=1 ` in front of the second line.
+
+2. HubClip should go on after you log out. If the installer could not arrange that by itself, it prints this command; run it once:
+
+   ```bash
+   sudo loginctl enable-linger $USER
+   ```
+
+3. Link the two computers. On the other computer, open the [wizard](#set-up-with-the-wizard) until it shows six digits, then type them on this one:
+
+   ```bash
+   ~/.local/bin/hubclip link 123456
+   ```
+
+   Or run `~/.local/bin/hubclip link` here and type its digits in the wizard over there. Both computers must be on the same network.
+
+4. Try it: copy something on the other computer, then run `~/.local/bin/hubclip paste` here.
+
+If a firewall is on, let in TCP port 47815 on the computer that showed the digits. The history is cleared after each restart, as on a desktop. To add the window later, run the AppImage with `install --desktop`.
+
+## Let an AI tool use the clipboard
+
+HubClip has an MCP server, so that Claude and other AI tools that support MCP can use the clipboard. It is part of the command above and starts nothing on the network.
+
+In Claude Code on Ubuntu:
+
+```bash
+claude mcp add hubclip -- ~/.local/bin/hubclip mcp
+```
+
+On a Mac:
+
+```bash
+claude mcp add hubclip -- /Applications/HubClip.app/Contents/MacOS/hubclip-command mcp
+```
+
+For tools with a settings file, such as Claude Desktop, use the full path; `~` does not work there:
+
+```json
+{
+  "mcpServers": {
+    "hubclip": {
+      "command": "/Applications/HubClip.app/Contents/MacOS/hubclip-command",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The tool can list, search and read the history, copy a text, copy an earlier entry again, pin or unpin entries, look at the status, and switch the TV to this computer. It cannot remove entries, clear the history or link computers.
+
+**It can read everything in the history, also a password you copied**, and what it reads goes to the maker of the AI tool. Clear the history first if that matters, and connect only tools you trust.
+
 ## Permissions you are asked for
 
 - **Mac:** allow the local network, and allow reading what you copy. To paste for you, HubClip needs System & App Protection Override from macOS 27.3 (allow all apps), or Accessibility before that.
@@ -156,6 +249,7 @@ Without the paste permission HubClip only copies, and you press the paste shortc
 
 - HubClip has no account, no server and no usage statistics. It talks only to your TV and your other computer, and to GitHub when it looks for a new version.
 - What travels between the computers is encrypted, and only a computer with your key can join.
+- An [AI tool you connect](#let-an-ai-tool-use-the-clipboard) can read the history. None is connected unless you do it.
 - **The history on disk is not encrypted.** Its files can be read only by your own account. It is cleared when HubClip starts after a login, so while the computer is off it is still on the disk; press Clear before you shut down if that matters. Pinned items are never cleared by themselves, so do not pin a password.
 - Copies that a password manager marks as private are not recorded. A password copied from anywhere else is recorded like any text, until the history is cleared.
 
@@ -209,7 +303,7 @@ HubClip's Windows installer is not signed yet, so Windows does not know who made
 | | |
 |---|---|
 | Mac | Apple silicon, macOS 14 or later. Tried only on macOS 27.3. |
-| Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. |
+| Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. Without a desktop it has been tried only in a container. |
 | Windows | Beta. 64-bit Windows 11, tried on two computers, one of them with a hub, a TV and a Mac beside it. Going away and back within a few seconds works since 0.4.0, tested with simulated hub presses on a Windows computer. If the two computers are not connected in HubClip, the TV may still stay behind when you come back after about 2 seconds. |
 | Hub | Tried only with the UGREEN CM691. Another hub that switches the same way may work once its model is described in the settings file; see [Other hubs](DEVELOPING.md#other-hubs). |
 | TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs do not work yet. |

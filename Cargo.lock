@@ -981,26 +981,31 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hubclip"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
+ "base64",
  "hubclip-core",
  "ksni",
  "libc",
+ "serde_json",
+ "tempfile",
  "x11rb",
 ]
 
 [[package]]
 name = "hubclip-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "core-foundation",
  "ddc",
  "ddc-i2c",
  "futures-lite",
  "i2c",
  "if-addrs 0.16.0",
+ "io-kit-sys",
  "libc",
  "mdns-sd",
  "nusb",
@@ -1022,16 +1027,18 @@ dependencies = [
 
 [[package]]
 name = "hubclip-ffi"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
+ "anyhow",
  "hubclip-core",
+ "tempfile",
  "thiserror",
  "uniffi",
 ]
 
 [[package]]
 name = "hubclip-windows"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "hubclip-core",

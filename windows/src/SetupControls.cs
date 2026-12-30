@@ -209,6 +209,32 @@ namespace HubClip
             return Wrap(button, 20);
         }
 
+        /// A screen to take or leave, and what shows whether it is taken.
+        public static (Grid Card, Action<bool> Show) Choice(string name, string kind, Action click, bool sample, bool tight = false)
+        {
+            var lines = new StackPanel();
+            lines.Children.Add(SetupLook.Text(name, 16, 24, SetupLook.Strong, false));
+            lines.Children.Add(SetupLook.Text(kind, 14, 21, FontWeights.Normal, false, SetupLook.Dim));
+            var mark = new StatusMark(24) { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            mark.Show(Mark.Connected);
+            var row = new DockPanel();
+            DockPanel.SetDock(mark, Dock.Right);
+            row.Children.Add(mark);
+            row.Children.Add(lines);
+            var face = Plate(20, SetupLook.Soft, row);
+            face.Padding = tight ? new Thickness(20, 8, 20, 8) : new Thickness(20, 12, 20, 12);
+            var button = new CheckBox();
+            Dress(button, name, face, sample);
+            AutomationProperties.SetHelpText(button, kind);
+            button.Click += (s, e) => click();
+            return (Wrap(button, 20), chosen =>
+            {
+                button.IsChecked = chosen;
+                // Keeps its room when it is gone.
+                mark.Opacity = chosen ? 1 : 0;
+            });
+        }
+
         public static Border Tile(double height)
         {
             var text = SetupLook.Text("", 16, 24, SetupLook.Strong, false);
@@ -250,10 +276,10 @@ namespace HubClip
             ShowRing(face, next);
         }
 
-        public static RadioButton Port(string name, Action choose, bool sample)
+        public static RadioButton Port(string name, double height, Action choose, bool sample)
         {
             var button = new RadioButton { GroupName = "SetupInputs" };
-            Dress(button, name, Tile(64), sample);
+            Dress(button, name, Tile(height), sample);
             button.Checked += (s, e) => choose();
             return button;
         }

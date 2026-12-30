@@ -8,8 +8,30 @@ use std::fmt;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(test, target_os = "windows")
+))]
+mod i2c;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod macos_ddc;
+pub mod system;
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(any(target_os = "windows", test))]
+mod windows_paths;
+
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+const DDC_ADDRESS: u16 = 0x37;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+const INPUT: u8 = 0x60;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+const MAX_CAPABILITIES: usize = 4096;
 
 /// One open DDC connection. Input select is VCP 0x60.
 pub trait Ddc {
@@ -23,7 +45,6 @@ pub trait Ddc {
 pub(crate) struct ReadOnly(Box<dyn Ddc>);
 
 impl ReadOnly {
-    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn new(connection: impl Ddc + 'static) -> Self {
         Self(Box::new(connection))
     }
@@ -121,7 +142,11 @@ pub enum Found {
 }
 
 pub fn find_monitor(saved: &Identity, present: &[Identity]) -> Found {
-    let mut matches = present.iter().enumerate().filter(|(_, id)| *id == saved);
+    find_identity(saved, present.iter())
+}
+
+fn find_identity<'a>(saved: &Identity, present: impl Iterator<Item = &'a Identity>) -> Found {
+    let mut matches = present.enumerate().filter(|(_, id)| *id == saved);
     match (matches.next(), matches.next()) {
         (Some((index, _)), None) => Found::One(index),
         (Some(_), Some(_)) => Found::Ambiguous,

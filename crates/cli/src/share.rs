@@ -26,26 +26,30 @@ pub fn run(live: &Arc<Live>, settings_dir: &Path, status: &Status) {
         s.spawn(|| service.update(status));
         s.spawn(|| tray::run(&service, status));
         s.spawn(|| {
-            loop {
-                let answer = |request| {
-                    service.used(false);
-                    service.answer(request, status)
-                };
-                let result = socket::path().and_then(|path| socket::serve(&path, &answer));
-                retry(
-                    &result
-                        .err()
-                        .unwrap_or_else(|| anyhow!("the window's socket ended")),
-                );
-            }
+            socket::keep_serving(&|request| {
+                service.asked();
+                service.answer(request, status)
+            });
         });
         // The desktop may come and go; the history and the link stay.
+        // A server never has one, so a lasting absence is logged once.
+        let mut said = String::new();
         loop {
             let result = Clipboard::open(service.skips_private()).and_then(|(clipboard, s)| {
-                service.set_board(Box::new(s));
+                said.clear();
+                service.set_board(Some(Box::new(s)));
                 clipboard.run(&|| service.reading())
             });
-            retry(&result.err().unwrap_or_else(|| anyhow!("the desktop ended")));
+            service.set_board(None);
+            let why = format!(
+                "{:#}",
+                result.err().unwrap_or_else(|| anyhow!("the desktop ended"))
+            );
+            if why != said {
+                hubclip_core::log!("clipboard: {why}; looking for a desktop every 5 s");
+                said = why;
+            }
+            thread::sleep(RESTART);
         }
     });
 }

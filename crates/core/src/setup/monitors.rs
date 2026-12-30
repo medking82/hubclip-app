@@ -21,7 +21,6 @@ fn ordinary_monitor(id: &Identity) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 pub(super) enum MonitorError {
     Permission,
     Silent,

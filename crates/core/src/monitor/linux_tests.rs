@@ -1,11 +1,8 @@
 use super::*;
+use crate::monitor::i2c::tests::Device;
 use crate::monitor::{Found, find_monitor};
-use ddc::commands::SaveCurrentSettings;
-use std::collections::VecDeque;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
-
-const INPUT_REPLY: [u8; 11] = [0x6e, 0x88, 2, 0, 0x60, 0, 0, 0x1b, 0, 0x11, 0xde];
 
 fn edid() -> [u8; 256] {
     let mut bytes = [0; 256];
@@ -180,7 +177,7 @@ fn opening_a_known_bus_sends_nothing() {
     })
     .unwrap();
     assert_eq!(opened, [81]);
-    let device = &connection.0.inner_ref().0;
+    let device = connection.device();
     assert!(device.addresses.is_empty());
     assert!(device.writes.is_empty());
     assert!(device.reads.is_empty());
@@ -194,10 +191,11 @@ fn a_match_is_opened_again_for_ddc_after_failed_and_short_reads() {
         opened.push(bus);
         match bus {
             81 => Err(io::ErrorKind::NotFound.into()),
-            82 => Ok(Device {
-                read_error: Some(io::ErrorKind::TimedOut),
-                ..Device::default()
-            }),
+            82 => {
+                let mut device = Device::default();
+                device.read_error = Some(io::ErrorKind::TimedOut);
+                Ok(device)
+            }
             83 => Ok(Device::replying(&monitor.edid[..127])),
             84 if opened.len() == 4 => Ok(Device::replying(&monitor.edid)),
             84 => Ok(Device::default()),
@@ -206,7 +204,7 @@ fn a_match_is_opened_again_for_ddc_after_failed_and_short_reads() {
     })
     .unwrap();
     assert_eq!(opened, [81, 82, 83, 84, 84]);
-    assert!(connection.0.inner_ref().0.addresses.is_empty());
+    assert!(connection.device().addresses.is_empty());
 }
 
 #[test]
@@ -287,180 +285,4 @@ fn an_open_permission_error_is_typed_and_other_causes_are_kept() {
         other.downcast_ref::<io::Error>().unwrap().kind(),
         io::ErrorKind::IsADirectory
     );
-}
-
-#[derive(Default)]
-struct Device {
-    addresses: Vec<(u16, bool)>,
-    writes: Vec<Vec<u8>>,
-    reads: Vec<usize>,
-    replies: VecDeque<Vec<u8>>,
-    read_error: Option<io::ErrorKind>,
-    endless: bool,
-}
-
-impl Device {
-    fn replying(bytes: &[u8]) -> Self {
-        Self {
-            replies: [bytes.to_vec()].into(),
-            ..Self::default()
-        }
-    }
-}
-
-impl Master for Device {
-    type Error = io::Error;
-}
-
-impl Address for Device {
-    fn set_slave_address(&mut self, addr: u16, tenbit: bool) -> io::Result<()> {
-        self.addresses.push((addr, tenbit));
-        Ok(())
-    }
-}
-
-impl ReadWrite for Device {
-    fn i2c_write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.writes.push(bytes.to_vec());
-        Ok(())
-    }
-
-    fn i2c_read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.reads.push(bytes.len());
-        if let Some(kind) = self.read_error {
-            return Err(kind.into());
-        }
-        let reply = if self.endless {
-            let sent = self.writes.last().unwrap();
-            assert_eq!(sent[2], 0xf3);
-            let offset = u16::from_be_bytes([sent[3], sent[4]]);
-            capabilities_reply(offset, &[b'x'; 32])
-        } else {
-            self.replies.pop_front().unwrap()
-        };
-        bytes[..reply.len()].copy_from_slice(&reply);
-        Ok(reply.len())
-    }
-}
-
-fn capabilities_reply(offset: u16, data: &[u8]) -> Vec<u8> {
-    let [high, low] = offset.to_be_bytes();
-    let mut reply = vec![0x6e, 0x80 | (3 + data.len()) as u8, 0xe3, high, low];
-    reply.extend_from_slice(data);
-    reply.push(reply[1..].iter().fold(0x3e, |sum, byte| sum ^ byte));
-    reply
-}
-
-#[test]
-fn reading_returns_the_current_input_and_writing_sends_only_input_select() {
-    let mut connection = Connection::new(Device {
-        replies: [INPUT_REPLY.to_vec()].into(),
-        ..Device::default()
-    });
-    assert_eq!(connection.read_input().unwrap(), 0x11);
-    connection.write_input(0x12).unwrap();
-    let device = &connection.0.inner_ref().0;
-    assert_eq!(device.addresses, [(0x37, false), (0x37, false)]);
-    assert_eq!(
-        device.writes,
-        [
-            vec![0x51, 0x82, 0x01, 0x60, 0xdc],
-            vec![0x51, 0x84, 0x03, 0x60, 0, 0x12, 0xca],
-        ]
-    );
-}
-
-#[test]
-fn capabilities_are_collected_until_an_empty_fragment() {
-    let mut connection = Connection::new(Device {
-        replies: [
-            capabilities_reply(0, b"(vcp("),
-            capabilities_reply(5, b"60))"),
-            capabilities_reply(9, b""),
-        ]
-        .into(),
-        ..Device::default()
-    });
-    assert_eq!(connection.capabilities().unwrap(), b"(vcp(60))");
-    assert_eq!(
-        connection.0.inner_ref().0.writes,
-        [
-            vec![0x51, 0x83, 0xf3, 0, 0, 0x4f],
-            vec![0x51, 0x83, 0xf3, 0, 5, 0x4a],
-            vec![0x51, 0x83, 0xf3, 0, 9, 0x46],
-        ]
-    );
-}
-
-#[test]
-fn endless_capabilities_stop_at_the_size_limit() {
-    let mut connection = Connection::new(Device {
-        endless: true,
-        ..Device::default()
-    });
-    let error = connection.capabilities().unwrap_err();
-    assert_eq!(error.downcast_ref::<Error>(), Some(&Error::NoAnswer));
-    assert!(format!("{error:#}").contains("exceed 4096 bytes"));
-    assert_eq!(connection.0.inner_ref().0.writes.len(), 129);
-}
-
-#[test]
-fn unsupported_input_select_is_a_valid_answer() {
-    let mut connection = Connection::new(Device {
-        replies: [vec![0x6e, 0x88, 2, 1, 0x60, 0, 0, 0, 0, 0, 0xd5]].into(),
-        ..Device::default()
-    });
-    let error = connection.read_input().unwrap_err();
-    assert_eq!(error.downcast_ref::<Error>(), None);
-    assert!(error.to_string().contains("Unsupported VCP code"));
-}
-
-#[test]
-fn malformed_or_empty_replies_report_no_answer() {
-    let mut bad_checksum = INPUT_REPLY;
-    bad_checksum[10] ^= 1;
-    let mut too_long = INPUT_REPLY;
-    too_long[1] = 0x89;
-    let mut wrong_code = INPUT_REPLY;
-    wrong_code[4] ^= 1;
-    wrong_code[10] ^= 1;
-    for reply in [
-        bad_checksum.to_vec(),
-        vec![],
-        too_long.to_vec(),
-        wrong_code.to_vec(),
-    ] {
-        let mut connection = Connection::new(Device {
-            replies: [reply].into(),
-            ..Device::default()
-        });
-        let error = connection.read_input().unwrap_err();
-        assert_eq!(error.downcast_ref::<Error>(), Some(&Error::NoAnswer));
-    }
-}
-
-#[test]
-fn forbidden_addresses_and_commands_never_reach_the_bus() {
-    let mut connection = Connection::new(Device::default());
-    assert!(
-        connection
-            .0
-            .inner_mut()
-            .set_slave_address(0x50, false)
-            .is_err()
-    );
-    assert!(
-        connection
-            .0
-            .inner_mut()
-            .set_slave_address(0x37, true)
-            .is_err()
-    );
-    assert!(connection.0.inner_ref().0.addresses.is_empty());
-
-    assert!(connection.0.get_vcp_feature(0x10).is_err());
-    assert!(connection.0.set_vcp_feature(0x10, 0x12).is_err());
-    assert!(connection.0.set_vcp_feature(INPUT, 0x0112).is_err());
-    assert!(connection.0.execute(SaveCurrentSettings).is_err());
-    assert!(connection.0.inner_ref().0.writes.is_empty());
 }

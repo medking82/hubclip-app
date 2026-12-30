@@ -9,7 +9,7 @@ mod work;
 mod tests;
 
 use monitors::{MonitorError, MonitorSetup, MonitorTarget};
-pub(crate) use store::Store;
+pub use store::Store;
 pub use view::{Ask, Digits, Done, Item, Step, Trouble, View};
 
 use crate::detector::Side;
@@ -177,6 +177,8 @@ struct Session {
     saved_this_tv: bool,
     monitors: MonitorSetup,
     check_after_screens: bool,
+    /// Joining asks no TV or monitor for anything.
+    only_links: bool,
 }
 
 impl Session {
@@ -208,6 +210,7 @@ impl Session {
         self.busy = false;
         self.offer = None;
         self.confirm = None;
+        self.only_links = false;
         self.view.joining = false;
         self.view.seconds_left = 0;
         self.view.settling = false;
@@ -486,6 +489,10 @@ impl Wizard {
             }
             Ask::NewDigits if step == Step::Code => self.inner.show(&mut s, None),
             Ask::Join(digits) if step == Step::Join && !s.busy => self.inner.join(&mut s, digits),
+            Ask::JoinOnly(digits) => {
+                self.inner.join(&mut s, digits);
+                s.only_links = true;
+            }
             Ask::Skip => self.inner.skip(&mut s),
             Ask::Back => self.inner.back(&mut s),
             _ => {}

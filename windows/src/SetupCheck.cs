@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Security;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,11 +10,14 @@ namespace HubClip
 {
     sealed partial class SetupPages
     {
-        /// Login stays outside the four counted checks and uses Windows' own setting.
+        /// Login stays outside the three counted checks and uses Windows' own setting.
         Action Check()
         {
             var rows = new StackPanel();
-            var checkedRows = new[] { Item.Tv, Item.Input, Item.Hub, Item.Peer };
+            var screens = new StackPanel();
+            ScreenInfo[] shown = null;
+            rows.Children.Add(screens);
+            var checkedRows = new[] { Item.Screens, Item.Hub, Item.Peer };
             var updates = new Action[checkedRows.Length];
             for (var i = 0; i < checkedRows.Length; i++)
             {
@@ -21,8 +25,7 @@ namespace HubClip
                 var item = checkedRows[i];
                 var name = item switch
                 {
-                    Item.Tv => T("TV", "电视"),
-                    Item.Input => T("This PC's picture", "这台 PC 的画面"),
+                    Item.Screens or Item.Tv or Item.Input => T("Screens", "屏幕"),
                     Item.Hub => T("Hub button", "Hub 按钮"),
                     Item.Peer => T("Other computer", "另一台电脑"),
                 };
@@ -35,6 +38,8 @@ namespace HubClip
                 updates[i] = () =>
                 {
                     var ready = View.Checked[index];
+                    // Each screen has a row of its own.
+                    row.Visibility = Visible(item != Item.Screens || !ready);
                     mark.Show(ready ? Mark.Ready : Mark.Missing);
                     value.Text = ready ? CheckValue(item) : T("Skipped", "已跳过");
                     accessory.Visibility = Visible(!ready);
@@ -49,6 +54,18 @@ namespace HubClip
             Add(Page, rows, 14);
             return () =>
             {
+                if (shown == null || shown.Length != View.Screens.Length || !shown.Zip(View.Screens, (a, b) => a.Same(b)).All(same => same))
+                {
+                    shown = View.Screens;
+                    screens.Children.Clear();
+                    foreach (var screen in shown)
+                    {
+                        var (row, mark, value) = CheckRow(screen.Name, new Grid { Visibility = Visibility.Collapsed }, true);
+                        mark.Show(screen.Enabled ? Mark.Ready : Mark.Off);
+                        value.Text = SetupWords.InputOf(screen);
+                        screens.Children.Add(row);
+                    }
+                }
                 foreach (var update in updates) update();
                 loginMark.Show(actions.Login ? Mark.Ready : Mark.Off);
                 LoginSwitch.IsChecked = actions.Login;
@@ -57,13 +74,12 @@ namespace HubClip
 
         string CheckValue(Item item) => item switch
         {
-            Item.Tv => string.Format(T("{0}, connected", "{0}，已连接"), View.TvName),
-            Item.Input => View.HdmiName,
+            Item.Screens or Item.Tv or Item.Input => "",
             Item.Hub => View.Replug ? T("Works; a replug may switch too", "可以用，插线时也可能切") : T("Known", "已认识"),
             Item.Peer => string.Format(T("{0}, shares the clipboard", "{0}，共用剪贴板"), View.Peer ?? T("Other one", "另一台")),
         };
 
-        static (DockPanel Row, StatusMark Mark, TextBlock Value) CheckRow(string name, Grid accessory)
+        static (DockPanel Row, StatusMark Mark, TextBlock Value) CheckRow(string name, Grid accessory, bool yields = false)
         {
             var row = new DockPanel { Height = 42 };
             var mark = new StatusMark { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
@@ -74,12 +90,15 @@ namespace HubClip
             accessory.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(accessory, Dock.Right);
             row.Children.Add(mark);
-            row.Children.Add(title);
+            if (!yields) row.Children.Add(title);
             row.Children.Add(accessory);
             var value = SetupLook.Text("", 15, 24, FontWeights.Normal, false, SetupLook.Dim);
             value.TextAlignment = TextAlignment.Right;
             value.VerticalAlignment = VerticalAlignment.Center;
+            if (yields) DockPanel.SetDock(value, Dock.Right);
             row.Children.Add(value);
+            // A long name gives way to the input beside it.
+            if (yields) row.Children.Add(title);
             return (row, mark, value);
         }
 

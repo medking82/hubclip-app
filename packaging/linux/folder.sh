@@ -9,6 +9,7 @@ cp "$1" "$3/hubclip"
 cp "$2" "$3/hubclip-window"
 cp "$root"/packaging/linux/install.sh "$root"/packaging/linux/uninstall.sh \
 	"$root"/packaging/linux/shortcut.sh "$root"/packaging/linux/hubclip.service \
+	"$root"/packaging/linux/hubclip-headless.service \
 	"$root"/packaging/linux/com.medking82.HubClip.desktop "$3"
 while read -r size drawing name; do
 	mkdir -p "$3/icons/$size/apps"

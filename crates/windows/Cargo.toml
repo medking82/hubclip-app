@@ -10,11 +10,13 @@ license.workspace = true
 name = "hubclip_core_windows"
 crate-type = ["cdylib"]
 
-[target.'cfg(windows)'.dependencies]
+[dependencies]
 anyhow.workspace = true
 hubclip-core.workspace = true
-png = "0.18.1"
 serde_json = "1.0.157"
+
+[target.'cfg(windows)'.dependencies]
+png = "0.18.1"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

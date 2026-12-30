@@ -1,18 +1,14 @@
 //! Find external monitors in sysfs and open their DDC/CI connections.
 
-use super::{Ddc, Identity};
+use super::{Ddc, Identity, i2c::Connection, system::Error};
 use anyhow::{Context, Result};
-use ddc::{Ddc as _, DdcCommand, commands::CapabilitiesRequest};
-use ddc_i2c::I2cDdc;
-use i2c::{Address, Master, ReadWrite};
+use i2c::{Address, ReadWrite};
 use std::ffi::OsStr;
 use std::path::Path;
-use std::{fmt, fs, io};
+use std::{fs, io};
 
 pub const DRM_DIR: &str = "/sys/class/drm";
 pub const DEVICE_DIR: &str = "/dev";
-const INPUT: u8 = 0x60;
-const MAX_CAPABILITIES: usize = 4096;
 const EDID_BLOCK: usize = 128;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +24,14 @@ pub struct ListedMonitor {
     pub connector: String,
     pub bus: Bus,
     edid: [u8; EDID_BLOCK],
+}
+
+pub(super) fn list() -> Result<Vec<ListedMonitor>> {
+    list_monitors(Path::new(DRM_DIR))
+}
+
+pub(super) fn open(monitor: &ListedMonitor) -> Result<impl Ddc + use<>> {
+    open_monitor(monitor, Path::new(DEVICE_DIR))
 }
 
 /// List connected external monitors in connector name order.
@@ -130,27 +134,6 @@ fn card_buses(connector: &Path) -> Bus {
     Bus::Findable(buses)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    NoPermission,
-    NoBus,
-    AmbiguousBus,
-    NoAnswer,
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::NoPermission => "permission denied opening the monitor's I2C bus",
-            Self::NoBus => "the monitor's I2C bus is unavailable",
-            Self::AmbiguousBus => "more than one I2C bus has the monitor's EDID",
-            Self::NoAnswer => "the monitor did not give a valid DDC/CI reply",
-        })
-    }
-}
-
-impl std::error::Error for Error {}
-
 /// Open the listed bus, reading candidate EDIDs only when the bus is findable.
 pub fn open_monitor(monitor: &ListedMonitor, devices: &Path) -> Result<impl Ddc + use<>> {
     open_with(monitor, |bus| {
@@ -221,119 +204,6 @@ fn open_error(error: io::Error) -> anyhow::Error {
         io::ErrorKind::PermissionDenied => error.context(Error::NoPermission),
         io::ErrorKind::NotFound => error.context(Error::NoBus),
         _ => error.context("could not open the monitor's I2C bus"),
-    }
-}
-
-struct Connection<I>(I2cDdc<Guarded<I>>);
-
-impl<I> Connection<I> {
-    fn new(device: I) -> Self {
-        Self(I2cDdc::new(Guarded(device)))
-    }
-}
-
-impl<I: Address<Error = io::Error> + ReadWrite> Ddc for Connection<I> {
-    fn read_input(&mut self) -> Result<u16> {
-        match self.0.get_vcp_feature(INPUT) {
-            Ok(value) => Ok(value.value()),
-            // ddc reports a valid unsupported-feature reply as a string error.
-            Err(error)
-                if matches!(&error, ddc_i2c::Error::Ddc(ddc::ErrorCode::Invalid(message))
-                    if message == "Unsupported VCP code") =>
-            {
-                Err(error.into())
-            }
-            Err(error) => Err(anyhow::Error::new(error).context(Error::NoAnswer)),
-        }
-    }
-
-    fn write_input(&mut self, input: u8) -> Result<()> {
-        self.0
-            .set_vcp_feature(INPUT, u16::from(input))
-            .context(Error::NoAnswer)
-    }
-
-    fn capabilities(&mut self) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        loop {
-            // The size limit keeps the request offset within u16.
-            let offset = bytes.len() as u16;
-            let reply = self
-                .0
-                .execute(CapabilitiesRequest::new(offset))
-                .context(Error::NoAnswer)?;
-            if reply.offset != offset {
-                return Err(anyhow::anyhow!("unexpected capabilities reply offset")
-                    .context(Error::NoAnswer));
-            }
-            if reply.data.is_empty() {
-                return Ok(bytes);
-            }
-            if bytes.len() + reply.data.len() > MAX_CAPABILITIES {
-                return Err(anyhow::anyhow!(
-                    "monitor capabilities exceed {MAX_CAPABILITIES} bytes"
-                )
-                .context(Error::NoAnswer));
-            }
-            bytes.extend_from_slice(&reply.data);
-        }
-    }
-}
-
-// The library can issue other commands, so guard the wire format at the device.
-struct Guarded<I>(I);
-
-impl<I> Master for Guarded<I> {
-    type Error = io::Error;
-}
-
-impl<I: Address<Error = io::Error>> Address for Guarded<I> {
-    fn set_slave_address(&mut self, addr: u16, tenbit: bool) -> io::Result<()> {
-        if addr != 0x37 || tenbit {
-            return Err(io::Error::other("DDC/CI slave address refused"));
-        }
-        self.0.set_slave_address(addr, tenbit)
-    }
-}
-
-impl<I: ReadWrite<Error = io::Error>> ReadWrite for Guarded<I> {
-    fn i2c_write(&mut self, packet: &[u8]) -> io::Result<()> {
-        if !matches!(
-            packet,
-            [0x51, 0x82, 0x01, INPUT, _]
-                | [0x51, 0x84, 0x03, INPUT, 0, _, _]
-                | [0x51, 0x83, 0xf3, _, _, _]
-        ) || packet.iter().fold(0x6e, |sum, byte| sum ^ byte) != 0
-        {
-            return Err(io::Error::other("DDC/CI command refused"));
-        }
-        self.0.i2c_write(packet)
-    }
-
-    fn i2c_read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.0.i2c_read(buffer)?;
-        let Some([0x6e, length, body @ ..]) = buffer.get(..read) else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "missing DDC/CI reply header",
-            ));
-        };
-        // ddc-i2c indexes the checksum without checking that it fits.
-        let payload = (length & 0x7f) as usize;
-        if payload >= body.len() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "truncated DDC/CI reply",
-            ));
-        }
-        // ddc's VCP decoder does not check which feature the reply is for.
-        if matches!(&body[..payload], [0x02, _, code, ..] if *code != INPUT) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "unexpected DDC/CI feature code",
-            ));
-        }
-        Ok(read)
     }
 }
 

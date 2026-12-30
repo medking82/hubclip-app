@@ -38,6 +38,8 @@ It works right away: copy as usual, then press **Control+Command+V** on a Mac or
 
 It keeps up to 200 recent items. Text and pictures work today; files do not yet.
 
+There is also a [command for the terminal](docs/GUIDE.md#use-it-from-the-terminal), which works on an [Ubuntu computer without a desktop](docs/GUIDE.md#ubuntu-without-a-desktop) too, and an [MCP server](docs/GUIDE.md#let-an-ai-tool-use-the-clipboard) for AI tools such as Claude.
+
 ## Set up in a few steps
 
 <p><picture>
@@ -77,7 +79,7 @@ Of 78 real switches, the TV answered 73 within half a second. The slowest took 1
 |---|---|---|---|---|
 | What it does | Screen follows a USB switch, and the clipboard is shared | Monitor follows a USB switch | Monitor follows a USB switch or a hotkey | Shares keyboard and mouse over the network, without a switch |
 | Switches an LG TV | Yes | Not stated | Not stated | Does not switch screens |
-| Switches ordinary monitors | Experimental, Ubuntu only | Yes | Yes | Does not switch screens |
+| Switches ordinary monitors | Experimental | Yes | Yes | Does not switch screens |
 | Shared clipboard | Text and pictures | Not stated | Not stated | Yes |
 | Systems | macOS, Ubuntu, Windows (beta) | macOS, Windows, Linux | Windows, macOS | Windows, macOS, Linux, BSD |
 
@@ -125,7 +127,7 @@ If your browser or Windows still stops it, see the [guide](docs/GUIDE.md#windows
 
 ## Ordinary monitors
 
-Ordinary monitors can follow the hub button on Ubuntu. This is experimental and hasn't been tried on a real monitor yet. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked. For now the other computer has to run Ubuntu too.
+Ordinary monitors can follow the hub button on all three systems. This is experimental and hasn't been tried on a real monitor yet. On a Mac it needs Apple silicon, and some built-in HDMI ports may not pass the commands on. Turn on DDC/CI in the monitor's own menu, then set it up in the HubClip wizard once on each computer. Some monitors only take commands from the computer they're showing. HubClip then asks the other computer to switch the input, so keep both computers running and linked, with the same version of HubClip.
 
 ## Privacy
 

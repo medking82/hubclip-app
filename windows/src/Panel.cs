@@ -428,7 +428,7 @@ namespace HubClip
         {
             var state = Core.State;
             hub.Side = state.Side;
-            hub.Visibility = state.Tv ? Visibility.Visible : Visibility.Collapsed;
+            hub.Visibility = state.Follows ? Visibility.Visible : Visibility.Collapsed;
             status.Text = Status(state);
             status.ToolTip = Core.Problem;
             if (open) Fill(false);
@@ -437,9 +437,9 @@ namespace HubClip
         static string Status(State s)
         {
             if (Core.Problem != null) return Core.Problem;
-            if (s.Tv)
+            if (s.Follows)
             {
-                if (s.TvReachable == false) return Words.T("TV not reachable", "连不上电视");
+                if (s.Tv && s.TvReachable == false) return Words.T("TV not reachable", "连不上电视");
                 switch (s.Side)
                 {
                     case "Here": return Words.T("Keyboard and mouse are here", "键鼠在这台");

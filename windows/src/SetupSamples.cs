@@ -15,14 +15,28 @@ namespace HubClip
             public string Address { get; }
             public string Typed { get; }
             public bool Login { get; }
+            public bool ChoosesNothing { get; }
+
+            /// With monitors, and with or without a TV.
+            internal Fixture(string name, Step step, bool tv, ScreenInfo[] monitors, Action<SetupView> change = null, bool nothing = false)
+            {
+                Name = name;
+                View = Core.Example(step, tv ? T("Living Room TV", "客厅电视") : null, monitors, "Mac");
+                View.Side = SetupSide.Here;
+                change?.Invoke(View);
+                Address = Typed = "";
+                Login = true;
+                ChoosesNothing = nothing;
+            }
 
             internal Fixture(string name, Step step, Action<SetupView> change = null,
-                bool joined = false, string address = "", string typed = "", bool login = true)
+                bool joined = false, bool nothing = false, string address = "", string typed = "", bool login = true)
             {
                 Name = name;
                 View = Core.Example(step, joined, T("Living Room TV", "客厅电视"), "Mac");
                 View.Side = joined ? (SetupSide?)null : SetupSide.Here;
                 change?.Invoke(View);
+                ChoosesNothing = nothing;
                 Address = address;
                 Typed = typed;
                 Login = login;
@@ -39,6 +53,10 @@ namespace HubClip
             Step.Hdmi => new Fixture("hdmi", Step.Hdmi),
             Step.HdmiPick => new Fixture("hdmiPick", Step.HdmiPick),
             Step.HdmiTry => new Fixture("hdmiTry", Step.HdmiTry),
+            Step.MonitorAllow => null, // Only Ubuntu asks for permission.
+            Step.MonitorInput => new Fixture("monitorInput", Step.MonitorInput, true, Monitors(1)),
+            Step.MonitorPick => new Fixture("monitorPick", Step.MonitorPick, true, Monitors(1)),
+            Step.MonitorSilent => new Fixture("monitorSilent", Step.MonitorSilent, true, Monitors(1)),
             Step.Learn => new Fixture("learn", Step.Learn),
             Step.Learned => new Fixture("learned", Step.Learned),
             Step.LearnNone => new Fixture("learnNone", Step.LearnNone),
@@ -49,7 +67,7 @@ namespace HubClip
         };
 
         public static IReadOnlyList<Fixture> Fixtures() =>
-            Enum.GetValues(typeof(Step)).Cast<Step>().Select(ForStep).Concat(new[]
+            Enum.GetValues(typeof(Step)).Cast<Step>().Select(ForStep).Where(fixture => fixture != null).Concat(new[]
         {
             new Fixture("learnSettling", Step.Learn, v =>
             {
@@ -71,11 +89,12 @@ namespace HubClip
                 v.Tv = null;
                 v.Input = null;
                 v.Peer = null;
+                v.Screens = Array.Empty<ScreenInfo>();
             }),
             new Fixture("checkJoined", Step.Check, v =>
             {
                 v.Joined = true;
-                v.Input = 2;
+                v.Input = v.Screens[0].Input = 2;
             }),
             new Fixture("joinWrong", Step.Join, v =>
             {
@@ -98,9 +117,39 @@ namespace HubClip
             new Fixture("checkLong", Step.Check, v =>
             {
                 LongTv(v);
+                v.Screens[0].Name = v.Tv;
                 v.Peer = T("An Extremely Long Name for the Other Computer on the Desk", "摆在书桌上的另一台名字长到需要在电脑轮廓内收起的电脑");
             }),
+            new Fixture("foundTvAndMonitor", Step.TvFound, true, Monitors(1)),
+            new Fixture("foundOnlyMonitor", Step.TvFound, false, Monitors(1)),
+            new Fixture("foundTwoTvsAndMonitor", Step.TvFound, true, Monitors(1),
+                v => v.Tvs = new[] { v.Tvs[0], T("Guest Room TV", "客房电视") }),
+            new Fixture("foundNothingChosen", Step.TvFound, true, Monitors(1), nothing: true),
+            new Fixture("monitorPickThree", Step.MonitorPick, true, Monitors(1), v => v.MonitorInputs = v.MonitorInputs.Take(3).ToArray()),
+            new Fixture("monitorPickBusy", Step.MonitorPick, true, Monitors(1), v =>
+            {
+                v.MonitorInputs = Array.Empty<int>();
+                v.MonitorBusy = true;
+            }),
+            new Fixture("monitorSilentAlike", Step.MonitorSilent, true, Monitors(1), v => v.Trouble = Trouble.MonitorsAlike),
+            new Fixture("checkTwoScreens", Step.Check, true, Monitors(1)),
+            new Fixture("checkOnlyMonitor", Step.Check, false, Monitors(1)),
+            new Fixture("checkThreeScreens", Step.Check, true, Monitors(2)),
         }).ToArray();
+
+        public static ScreenInfo[] Monitors(int count) => new[]
+        {
+            Monitor("Dell U2723QE", 1, 0x0f), Monitor(T("Desk Monitor", "书桌显示器"), 2, 0x1b),
+        }.Take(count).ToArray();
+
+        static ScreenInfo Monitor(string name, int model, int input) => new ScreenInfo
+        {
+            Id = new Dictionary<string, object> { ["Monitor"] = new Dictionary<string, object>
+            {
+                ["maker"] = "XYZ", ["model"] = model, ["serial"] = 0, ["serial_text"] = null, ["name"] = name,
+            } },
+            Name = name, Input = input,
+        };
 
         static void LongTv(SetupView view)
         {

@@ -36,12 +36,16 @@ struct WizardWords {
     func title(_ view: SetupView) -> String {
         switch view.step {
         case .welcome: self("Make the TV follow the hub button")
-        case .tvSearch: self("Looking for your TV")
-        case .tvFound: self("Found your TV")
+        case .tvSearch: self("Looking for your screens")
+        case .tvFound:
+            view.tvs.count + view.monitors.count == 1 ? self("Found 1 screen")
+                : self("Found %lld screens", Int64(view.tvs.count + view.monitors.count))
         case .tvAllow: self("Choose Allow with the remote")
         case .tvNone: self("No TV found")
         case .hdmi: self("Are you seeing this window on that TV?")
-        case .hdmiPick: self("Which input is this computer on?")
+        case .monitorInput: self("Are you seeing this window on this monitor?")
+        case .monitorSilent: self("The monitor didn't answer")
+        case .hdmiPick, .monitorPick: self("Which input is this computer on?")
         case .hdmiTry: self("Can you see this window on the TV?")
         case .learn where view.presses == 0: self("Press the hub's button 4 times")
         case .learn where view.settling: self("Got it, one moment")
@@ -56,7 +60,7 @@ struct WizardWords {
             switch view.missing {
             case 0: self("Ready")
             case 1: self("1 thing left to set up")
-            case 4: self("The clipboard is ready")
+            case 3: self("The clipboard is ready")
             case let n: self("%lld things left to set up", Int64(n))
             }
         }
@@ -65,10 +69,14 @@ struct WizardWords {
     func body(_ view: SetupView) -> String {
         switch view.step {
         case .welcome: self("Have the TV remote at hand. You can skip any step and do it later in Settings.")
-        case .tvSearch: self("It must be on and in the same network as this computer. LG webOS TVs work for now.")
-        case .tvFound: self("After you choose Connect, the TV asks whether to allow it.")
+        case .tvSearch: self("A monitor is found when it is plugged into this computer. A TV must be on and in the same network; LG webOS TVs work for now.")
+        case .tvFound: self("The screens you choose follow the hub's button.")
         case .tvAllow: self("The TV is asking whether HubClip may switch its picture. You only allow it once.")
         case .hdmi: self("The TV says it is showing %1$@. If so, this computer is on %1$@.", view.hdmiName)
+        case .monitorInput:
+            self("%1$@ says it is showing %2$@. If so, this computer is on %2$@.", view.monitorName(self), view.monitorInput.map { input($0) } ?? "?")
+        case .monitorPick:
+            self("See which socket of %@ the video cable is in; its name is printed next to it.", view.monitorName(self))
         case .hdmiPick: self("The number is printed next to the socket. Not sure? Try one; a wrong one switches back by itself.")
         case .hdmiTry: self("The TV is now on %@. If you can't see it, just wait; it switches back.", view.hdmiName)
         case .learn: self("Keyboard and mouse go to the other computer and back, twice. The picture stays here.")
@@ -76,9 +84,15 @@ struct WizardWords {
         case .learnTrace: self("When it switches away, it leaves no device on this computer. You can use it, but the TV may also switch when you plug the cable back in.")
         case .code where view.digitsOver: self("Get new digits, then type them on the other computer.")
         case .join: self("The TV and button settings come along, and both start sharing the clipboard.")
+        case .check where !view.screens.isEmpty && !view.onlyTV:
+            switch view.screens.count {
+            case 1: self("Press the hub's button, then again. Does the screen follow?")
+            case 2: self("Press the hub's button, then again. Do both screens follow?")
+            case let n: self("Press the hub's button, then again. Do all %lld screens follow?", Int64(n))
+            }
         case .check where view.missing == 0: self("Try the hub's button; the TV follows.")
         case .check: self("It works now; the rest can be done later in Settings.")
-        case .tvNone, .learnNone, .code: ""
+        case .tvNone, .monitorSilent, .learnNone, .code: ""
         }
     }
 
@@ -88,6 +102,11 @@ struct WizardWords {
             "Is the TV on? It can't be found in standby.",
             "Are the TV and computer in the same network?",
             "Is it an LG webOS TV? Others don't work yet.",
+        ]
+        case .monitorSilent: [
+            "In the monitor's own menu, find DDC/CI and turn it on.",
+            "Using a dock or an adapter? Try plugging it straight into the computer.",
+            "Some monitors can't be switched by a computer, only with their own buttons.",
         ]
         case .learnNone: [
             "Are the hub's two cables in the two computers?",
@@ -113,15 +132,30 @@ struct WizardWords {
         case .digitsOver: self("These digits no longer work. Get new ones.")
         case .noPeer: self("Can't find the other computer. Is it still showing digits?")
         case .couldNotSave: self("Couldn't save the settings. Try again.")
+        case .monitorsAlike: self("Two monitors look exactly the same, so HubClip can't tell them apart.")
         case .other: self("That didn't work. Try again.")
         }
+    }
+
+    /// A monitor's input, by the name printed next to the socket.
+    func input(_ code: UInt8, short: Bool = false) -> String {
+        guard let name = monitorInputName(input: code) else { return self("Input %lld", Int64(code)) }
+        return short ? name.replacingOccurrences(of: "DisplayPort", with: "DP") : name
+    }
+
+    func input(of screen: Screen) -> String {
+        screen.id == .tv ? "HDMI \(screen.input)" : input(screen.input)
     }
 }
 
 extension SetupView {
     var digitsOver: Bool { step == .code && digits == nil && trouble == .digitsOver }
-    var tvName: String { (step == .tvFound ? tvs.first ?? tv : tv) ?? "" }
+    var tvName: String { tv ?? "" }
     var hdmiName: String { input.map { "HDMI \($0)" } ?? "?" }
-    var checked: [Bool] { [done.tv, done.tv && done.input, done.hub, done.peer] }
+    var asksMonitor: Bool { [.monitorInput, .monitorPick, .monitorSilent].contains(step) }
+    var onlyTV: Bool { screens.count == 1 && screens[0].id == .tv }
+    func monitorName(_ words: WizardWords) -> String { monitor ?? words("the monitor") }
+    /// Screens, the hub's button and the other computer.
+    var checked: [Bool] { [!screens.isEmpty, done.hub, done.peer] }
     var missing: Int { checked.count { !$0 } }
 }

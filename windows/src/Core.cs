@@ -57,8 +57,12 @@ namespace HubClip
     sealed class State
     {
         public List<Clip> Clips = new List<Clip>();
-        public string Folder = "", Name = "", Version = "", Side, TvName;
+        public string Folder = "", Name = "", Version = "", Side;
         public bool Tv, NeedsSetup;
+        /// All that are set up, also those switched off.
+        public ScreenInfo[] Screens = Array.Empty<ScreenInfo>();
+        /// Some screen follows the hub's button.
+        public bool Follows => Tv || Screens.Any(screen => screen.Enabled);
         public bool? TvReachable, Linked;
         public Preferences Preferences = new Preferences();
         /// As the core names it: a word, or a word with a detail. Null if this
@@ -131,6 +135,8 @@ namespace HubClip
         public static Task Clear() => Run("Clear");
         public static Task ShowOnTv() => Run("ShowOnTv");
         public static Task Pair() => Run("Pair");
+        public static Task Enable(ScreenInfo screen, bool on) => Run(Name("EnableScreen", new[] { screen.Id, on }));
+        public static Task Remove(ScreenInfo screen) => Run(Name("RemoveScreen", screen.Id));
         public static Task Update() => Run("Update");
         /// Whether a window is open. An update waits until none is.
         public static void Used(bool open) { if (running) hubclip_used(open); }
@@ -144,6 +150,13 @@ namespace HubClip
         /// For drawing the wizard without starting the core.
         public static SetupView Example(Step step, bool joined, string tv, string peer) =>
             SetupView.Read(Exchange(new { step = step.ToString(), joined, tv, peer }, hubclip_example));
+
+        public static SetupView Example(Step step, string tv, ScreenInfo[] monitors, string peer) =>
+            SetupView.Read(Exchange(new
+            {
+                step = step.ToString(), joined = false, tv, peer,
+                monitors = monitors.Select(m => new { screen = m.Id, name = m.Name, input = m.Input, enabled = m.Enabled }),
+            }, hubclip_example));
 
         public static Task Prefer(Preferences p) => Run(Name("Prefer", new Dictionary<string, object>
         {
@@ -210,7 +223,7 @@ namespace HubClip
         {
             var p = (Dictionary<string, object>)s["preferences"];
             s.TryGetValue("needs_setup", out var needsSetup);
-            s.TryGetValue("tv_name", out var tvName);
+            s.TryGetValue("screens", out var screens);
             return new State
             {
                 Clips = ((object[])s["entries"]).Cast<Dictionary<string, object>>().Select(ReadClip).ToList(),
@@ -219,7 +232,7 @@ namespace HubClip
                 Side = (string)s["side"],
                 Tv = (bool)s["follows"],
                 NeedsSetup = needsSetup is bool needed && needed,
-                TvName = (string)tvName,
+                Screens = screens == null ? Array.Empty<ScreenInfo>() : ScreenInfo.ReadAll(screens),
                 TvReachable = (bool?)s["tv_reachable"],
                 Linked = (bool?)s["linked"],
                 Version = (string)s["version"],

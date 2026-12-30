@@ -24,7 +24,6 @@ pub mod settings;
 mod settings_stamp;
 pub mod setup;
 pub mod sharing;
-#[cfg(unix)]
 pub mod socket;
 mod socket_io;
 mod stop;

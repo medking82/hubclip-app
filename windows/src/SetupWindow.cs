@@ -38,7 +38,8 @@ namespace HubClip
         readonly Grid closeSlot = new Grid { Height = 48 };
         SetupPages pages;
         Step step;
-        bool expired, refitting, needsFocus = true;
+        string monitor;
+        bool expired, busy, refitting, needsFocus = true;
         string language, announcement;
         (int Left, int Top, int Right, int Bottom, double Scale)? lastScreen;
 
@@ -55,6 +56,7 @@ namespace HubClip
                 for (var i = 0; i < Math.Min(fixture.Typed.Length, actions.Digits.Length); i++)
                     actions.Digits[i] = fixture.Typed[i].ToString();
                 actions.Login = fixture.Login;
+                if (fixture.ChoosesNothing) actions.ChooseNothing();
             }
 
             Title = "HubClip";
@@ -100,7 +102,7 @@ namespace HubClip
             frame.Children.Add(surface);
             layout.Margin = new Thickness(28, 0, 28, 24);
 
-            picture = new SetupPicture(model.View, sample);
+            picture = new SetupPicture(model.View, actions.ChosenScreens, sample);
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition());
@@ -119,7 +121,7 @@ namespace HubClip
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             AutomationProperties.SetLiveSetting(live, AutomationLiveSetting.Polite);
             contents.Children.Add(live);
-            SetupControls.FollowMotion(picture, () => { if (Look.Still) picture.Update(model.View); });
+            SetupControls.FollowMotion(picture, () => { if (Look.Still) Picture(); });
             model.Changed += Changed;
             Closed += (s, e) =>
             {
@@ -169,6 +171,8 @@ namespace HubClip
             language = T("en", "zh");
             step = actions.Model.View.Step;
             expired = actions.Model.View.DigitsOver;
+            monitor = actions.Model.View.Monitor;
+            busy = actions.Model.View.MonitorBusy;
             closeButton = SetupControls.Close(Close, sample);
             var close = SetupControls.Wrap(closeButton, 16);
             close.HorizontalAlignment = HorizontalAlignment.Right;
@@ -179,6 +183,7 @@ namespace HubClip
 
             pages = new SetupPages(actions, Close, sample);
             pages.LoginChanged += Announce;
+            pages.Chosen += Picture;
             scroll.Content = pages.Page;
             footer.Child = pages.Footer;
             scroll.ScrollToTop();
@@ -187,9 +192,11 @@ namespace HubClip
         void Changed()
         {
             var view = actions.Model.View;
-            if (step != view.Step || language != T("en", "zh"))
+            // Two monitors in a row are asked on the same page.
+            var next = step != view.Step || view.AsksMonitor && monitor != view.Monitor;
+            if (next || language != T("en", "zh"))
             {
-                if (step != view.Step) actions.ResetEditor();
+                if (next) actions.ResetEditor();
                 Rebuild();
                 pages.RefreshLogin();
                 FocusFirst();
@@ -197,21 +204,25 @@ namespace HubClip
             else
             {
                 pages.Update();
-                if (expired != view.DigitsOver)
+                if (expired != view.DigitsOver || busy != view.MonitorBusy)
                 {
-                    expired = view.DigitsOver;
+                    (expired, busy) = (view.DigitsOver, view.MonitorBusy);
                     FocusFirst();
                 }
             }
-            picture.Update(view);
+            Picture();
             Announce();
         }
+
+        void Picture() => picture.Update(actions.Model.View, actions.ChosenScreens);
 
         void Announce()
         {
             if (live == null || !IsLoaded) return;
             var view = actions.Model.View;
-            var message = string.Join(" ", new[] { SetupWords.Title(view), SetupWords.Body(view), pages.Joining, actions.Problem }
+            var message = string.Join(" ", new[] { SetupWords.Title(view), SetupWords.Body(view),
+                    view.Step == Step.TvFound ? string.Join(", ", view.Tvs.Concat(view.Monitors)) : "",
+                    view.MonitorBusy ? T("Asking the monitor", "正在问显示器") : "", pages.Joining, actions.Problem }
                 .Where(value => value.Length != 0));
             if (announcement == message) return;
             announcement = message;
@@ -364,7 +375,7 @@ namespace HubClip
             if (pages.Ports != null && focused is RadioButton port)
             {
                 var previous = key == Key.Left || key == Key.Up;
-                var next = (Array.IndexOf(pages.Ports, port) + (previous ? 3 : 1)) % 4;
+                var next = (Array.IndexOf(pages.Ports, port) + (previous ? pages.Ports.Length - 1 : 1)) % pages.Ports.Length;
                 pages.Ports[next].IsChecked = true;
                 pages.Ports[next].Focus();
                 return true;

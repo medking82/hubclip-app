@@ -7,6 +7,8 @@
 - [让电视跟着按钮切换](#让电视跟着按钮切换)
 - [让显示器跟着按钮切换](#让显示器跟着按钮切换)
 - [让两台电脑共用剪贴板](#让两台电脑共用剪贴板)
+- [在终端里使用](#在终端里使用)
+- [让 AI 工具使用剪贴板](#让-ai-工具使用剪贴板)
 - [系统会问你要的权限](#系统会问你要的权限)
 - [隐私](#隐私)
 - [更新和卸载](#更新和卸载)
@@ -38,7 +40,7 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 
 在还没设置过的电脑上，向导会自己打开。以后想再打开，在 HubClip 的设置里找到“设置向导”，点“打开”。每一步都可以跳过。
 
-1. **在第一台电脑上，** 先打开电视，准备好遥控器。HubClip 会找到电视，在电视上选“允许”，再确认这台电脑接的 HDMI 口。找不到电视的话，可以填写它的地址，在电视的网络设置里能看到。
+1. **在第一台电脑上，** 先打开电视，准备好遥控器。HubClip 会列出找到的屏幕，留下要跟着按钮切的。在电视上选“允许”，再确认这台电脑接的 HDMI 口。找不到电视的话，可以填写它的地址，在电视的网络设置里能看到。
 2. 按提示按 4 次 Hub 上的按钮，让 HubClip 认识它。两台电脑都要开着，并且都接在 Hub 上。
 3. 向导会显示 6 位数字，10 分钟内有效，只能用一次。
 4. **在另一台电脑上，** 打开 HubClip，点“加入另一台”，输入这 6 位数字。电视和按钮的设置会一起带过来，两台开始共用剪贴板。电视会再问一次，选“允许”。
@@ -96,13 +98,13 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
    ~/.local/bin/hubclip pair
    ```
 
-   Windows：重启 HubClip，打开设置，在“电视”里点“重新配对”。
+   Windows：重启 HubClip，打开设置，在“屏幕”里点“重新配对”。
 
 3. 重启 HubClip，再按 Hub 上的按钮试试。
 
 ## 让显示器跟着按钮切换
 
-Ubuntu 上的普通显示器也可以跟着 Hub 按钮切换。这是实验功能，还没在真实显示器上试过。先在显示器自己的菜单里打开 DDC/CI，再在每台电脑上用 HubClip 设置向导设置一次。有些显示器只听当前正在显示的那台电脑。HubClip 这时会请另一台电脑切换输入，所以两台电脑都要开着，并在 HubClip 里互相连接。目前另一台也要是 Ubuntu 才行。要重新查找，可以打开「设置」里的「屏幕」，点「添加屏幕」。
+在三个系统上，普通显示器都可以跟着 Hub 按钮切换。这是实验功能，还没在真实显示器上试过。Mac 要用 Apple 芯片，有些 Mac 自带的 HDMI 口可能传不了切换命令。先在显示器自己的菜单里打开 DDC/CI，再在每台电脑上用 HubClip 设置向导设置一次。有些显示器只听当前正在显示的那台电脑。HubClip 这时会请另一台电脑切换输入，所以两台电脑都要开着，在 HubClip 里互相连接，并装同一个版本。要重新查找，打开 HubClip 的设置，点“添加屏幕”旁边的“查找”。设置过显示器以后，0.3.2 和更早的版本读不了这份设置，会打不开。要退回这些版本，请先在设置里移除显示器。
 
 ## 让两台电脑共用剪贴板
 
@@ -144,6 +146,97 @@ Ubuntu 上的普通显示器也可以跟着 Hub 按钮切换。这是实验功�
 
 想停止共用，就在 `[clipboard]` 下面写 `sync = false`。
 
+## 在终端里使用
+
+三个系统上，HubClip 都带一个管理剪贴板的命令。它要和正在运行的 HubClip 通信，所以 HubClip 要先开着；在 Ubuntu 上，后台服务在运行就行。
+
+| | 完整命令 |
+|---|---|
+| Mac | `/Applications/HubClip.app/Contents/MacOS/hubclip-command` |
+| Ubuntu | `~/.local/bin/hubclip` |
+| Windows | `%LOCALAPPDATA%\Programs\HubClip\hubclip-command.exe` |
+
+下面都简写成 `hubclip`。
+
+| 命令 | 作用 |
+|---|---|
+| `hubclip copy "文字"` | 复制一段文字，已连接的电脑也会收到 |
+| `cat notes.txt \| hubclip copy` | 复制管道传来的内容，可以是文字或 PNG 图片 |
+| `hubclip copy --file picture.png` | 复制文本文件或 PNG 图片里的内容 |
+| `hubclip paste` | 输出最新一条；图片用 `hubclip paste > picture.png` 保存 |
+| `hubclip list` | 列出历史，每条都有编号；`--json` 给脚本用，`-n 10` 只看最新 10 条 |
+| `hubclip paste 1a2b` | 输出编号以 `1a2b` 开头的那条 |
+| `hubclip pin 1a2b`、`unpin`、`remove` | 固定、取消固定或删除那条 |
+| `hubclip clear` | 清空这台和已连接电脑上的历史，保留固定的 |
+| `hubclip link` | 显示 6 位数字，到另一台输入；`hubclip link 123456` 用另一台显示的数字连接 |
+| `hubclip status` | 查看剪贴板、Hub 和电视的状态 |
+
+在 Windows PowerShell 5.1 里，用管道传中文会变成问号。请把文字直接写在引号里，或用 `--file`。
+
+### 没有桌面的 Ubuntu
+
+服务器这类没有屏幕的 Ubuntu 电脑也能共用剪贴板，不需要 Hub，也不需要电视。在上面复制和粘贴，用的就是前面这些命令。
+
+1. 把 AppImage 下载到那台电脑，安装时不装窗口：
+
+   ```bash
+   chmod +x HubClip-x86_64.AppImage
+   ./HubClip-x86_64.AppImage install --headless
+   ```
+
+   如果提示缺少 FUSE，在第二行最前面加上 `APPIMAGE_EXTRACT_AND_RUN=1 `。
+
+2. 退出登录后，HubClip 应该继续运行。安装程序自己设置不了时，会显示下面这条命令，运行一次就行：
+
+   ```bash
+   sudo loginctl enable-linger $USER
+   ```
+
+3. 连接两台电脑。在另一台打开[设置向导](#用设置向导设置)，走到显示 6 位数字的那一页，再到这台输入：
+
+   ```bash
+   ~/.local/bin/hubclip link 123456
+   ```
+
+   反过来也可以：在这台运行 `~/.local/bin/hubclip link`，再把显示的数字输入另一台的向导。两台电脑要在同一个网络里。
+
+4. 试一下：在另一台复制一段文字，再到这台运行 `~/.local/bin/hubclip paste`。
+
+如果开着防火墙，要在显示数字的那台放行 TCP 47815 端口。和有桌面的电脑一样，每次重启后历史会自动清空。以后想加上窗口，用 `install --desktop` 再运行一次 AppImage。
+
+## 让 AI 工具使用剪贴板
+
+HubClip 自带 MCP 服务，Claude 和其他支持 MCP 的 AI 工具可以用它读写剪贴板。它就在上面那个命令里，不会另开网络端口。
+
+在 Ubuntu 的 Claude Code 里添加：
+
+```bash
+claude mcp add hubclip -- ~/.local/bin/hubclip mcp
+```
+
+在 Mac 上：
+
+```bash
+claude mcp add hubclip -- /Applications/HubClip.app/Contents/MacOS/hubclip-command mcp
+```
+
+Claude Desktop 这类用设置文件的工具，要写完整路径，不能用 `~`：
+
+```json
+{
+  "mcpServers": {
+    "hubclip": {
+      "command": "/Applications/HubClip.app/Contents/MacOS/hubclip-command",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+AI 工具可以列出、搜索和读取历史，复制文字，重新复制以前的某一条，固定或取消固定，查看状态，把电视切到这台电脑。它不能删除条目、清空历史或连接电脑。
+
+**它能读到历史里的全部内容，包括你复制过的密码**，读到的内容会发给这个 AI 工具的厂商。介意的话先清空历史，并且只连接你信任的工具。
+
 ## 系统会问你要的权限
 
 - **Mac：** 允许访问本地网络，允许读取你复制的内容。想让 HubClip 替你粘贴，macOS 27.3 起需要“系统与 App 保护覆盖”（要选允许所有 App），更早的版本需要“辅助功能”。
@@ -156,6 +249,7 @@ Ubuntu 上的普通显示器也可以跟着 Hub 按钮切换。这是实验功�
 
 - HubClip 没有账号，没有服务器，也不收集使用数据。它只和你的电视、你的另一台电脑通信，检查新版本时会连接 GitHub。
 - 两台电脑之间传输的内容是加密的，只有持有你密钥的电脑才能加入。
+- [你自己连接的 AI 工具](#让-ai-工具使用剪贴板)能读取历史。你不主动连接，就没有工具能通过 MCP 读取。
 - **存在硬盘上的历史没有加密。** 文件只有你自己的系统账号能读取。自动清空发生在登录后 HubClip 启动时，所以关机期间历史还在硬盘上；介意的话，关机前先点“清空”。固定的内容不会自动清掉，请不要固定密码。
 - 密码管理器标记为私密的内容不会记录。从其他地方复制的密码，会和普通文字一样被记录，直到历史被清空。
 
@@ -209,7 +303,7 @@ HubClip 的 Windows 安装程序还没有签名，所以 Windows 不知道它是
 | | |
 |---|---|
 | Mac | Apple 芯片，macOS 14 及以上。只在 macOS 27.3 上试过。 |
-| Linux | Ubuntu 24.04 及以上。只在 26.04 上试过。其他 GNOME 桌面需要 GTK 4.14 和 libadwaita 1.5。 |
+| Linux | Ubuntu 24.04 及以上。只在 26.04 上试过。其他 GNOME 桌面需要 GTK 4.14 和 libadwaita 1.5。没有桌面的安装方式只在容器里试过。 |
 | Windows | 测试版。64 位 Windows 11，在两台电脑上试过，其中一台接了 Hub 和电视，并连着一台 Mac。切走后几秒内又切回来的问题，0.4.0 已修好，在 Windows 电脑上模拟按 Hub 测试通过。两台电脑的 HubClip 没有互相连上时，只停大约 2 秒就切回来，电视仍可能留在另一台。 |
 | Hub | 只在 UGREEN CM691 上试过。切换方式相同的其他 Hub 也许能用，要在设置文件里填写型号信息，见[开发文档](DEVELOPING.md#other-hubs)（英文）。 |
 | 电视 | 使用 webOS 的 LG 电视，只试过一台 2025 年的 OLED。其他电视还不支持。 |

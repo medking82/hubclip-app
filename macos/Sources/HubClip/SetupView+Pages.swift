@@ -11,19 +11,16 @@ extension WizardView {
             }
             .padding(.top, 12)
         case .tvFound:
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(view.tvName).font(.system(size: 16, weight: .semibold)).lineLimit(1).frame(height: 24)
-                    Text("LG webOS").font(.system(size: 14)).foregroundStyle(colors.dim).frame(height: 21)
+            VStack(spacing: tight ? 8 : 10) {
+                ForEach(view.tvs.indices, id: \.self) { n in
+                    choice(view.tvs[n], "LG TV", .tv(n), chosen: controls.chosenTV == n)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                mark(.ready, size: 24)
+                ForEach(view.monitors.indices, id: \.self) { n in
+                    choice(view.monitors[n], "Monitor, experimental", .monitor(n), chosen: controls.chosenMonitors.contains(n))
+                }
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 20)
-            .background(colors.soft, in: RoundedRectangle(cornerRadius: 20))
-            .padding(.top, 12)
-            pill(words("Not this one"), .otherTV, kind: .quiet).padding(.leading, 8)
+            .padding(.top, 8)
+            pill(words("My screen isn't here"), .otherTV, kind: .quiet).padding(.leading, 8)
         case .tvAllow:
             pulse("Waiting for the TV", top: 12, dim: false)
         case .tvNone:
@@ -36,11 +33,21 @@ extension WizardView {
             .padding(.top, 10)
         case .hdmiPick:
             HStack(spacing: 10) {
-                ForEach(1...4, id: \.self) { n in
-                    control(.port(n), radius: 20) {
-                        tile("HDMI \(n)", selected: controls.port == n, height: 64)
+                ForEach(1...4, id: \.self) { port($0, "HDMI \($0)", height: 64) }
+            }
+            .padding(.top, 14)
+        case .monitorPick:
+            let ports = controls.ports
+            VStack(spacing: 10) {
+                ForEach(Array(stride(from: 0, to: ports.count, by: 2)), id: \.self) { row in
+                    HStack(spacing: 10) {
+                        port(ports[row], words.input(UInt8(ports[row])), height: 56)
+                        if row + 1 < ports.count {
+                            port(ports[row + 1], words.input(UInt8(ports[row + 1])), height: 56)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).frame(height: 56)
+                        }
                     }
-                    .accessibilityAddTraits(controls.port == n ? .isSelected : [])
                 }
             }
             .padding(.top, 14)
@@ -67,7 +74,7 @@ extension WizardView {
             line(words("HubClip only watches which USB devices change. It sends the hub nothing."), 14, 21)
                 .foregroundStyle(colors.dim)
                 .padding(.top, 8)
-        case .learnNone:
+        case .learnNone, .monitorSilent:
             list()
         case .code where !view.digitsOver:
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -130,6 +137,35 @@ extension WizardView {
         .accessibilityHint(words(subtitle))
     }
 
+    /// Three cards still fit without scrolling.
+    private var tight: Bool { view.tvs.count + view.monitors.count > 2 }
+
+    private func choice(_ name: String, _ kind: String, _ target: WizardControls.Target, chosen: Bool) -> some View {
+        control(target, radius: 20) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.system(size: 16, weight: .semibold)).lineLimit(1).frame(height: 24)
+                    Text(words(kind)).font(.system(size: 14)).foregroundStyle(colors.dim).frame(height: 21)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Keeps its room when it is gone.
+                mark(.ready, size: 24).opacity(chosen ? 1 : 0)
+            }
+            .padding(.vertical, tight ? 8 : 12)
+            .padding(.horizontal, 20)
+            .background(colors.soft, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .accessibilityLabel(name)
+        .accessibilityHint(words(kind))
+        .accessibilityAddTraits(chosen ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    private func port(_ n: Int, _ label: String, height: CGFloat) -> some View {
+        let selected = controls.selectedPort == n
+        return control(.port(n), radius: 20) { tile(label, selected: selected, height: height) }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func list(numbered: Bool = false) -> some View {
         let entries = words.list(view.step)
         return VStack(alignment: .leading, spacing: 0) {
@@ -156,7 +192,7 @@ extension WizardView {
             .background(selected ? colors.ink : colors.soft, in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private func pulse(_ label: String, top: CGFloat, dim: Bool = true) -> some View {
+    func pulse(_ label: String, top: CGFloat, dim: Bool = true) -> some View {
         HStack(spacing: 10) {
             if still || controls.sample {
                 pulseDot

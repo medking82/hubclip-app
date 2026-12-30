@@ -301,7 +301,9 @@ impl Inner {
                     s.view.done.peer = true;
                     s.view.done.hub |= joined.hub;
                     s.view.replug = hub.is_some_and(|hub| hub.replug_counts);
-                    if let Some(target) = joined.target {
+                    if s.only_links {
+                        s.go(Step::Check);
+                    } else if let Some(target) = joined.target {
                         s.set_found(vec![target.clone()]);
                         me.connect(s, target, false);
                     } else {

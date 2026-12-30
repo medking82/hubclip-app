@@ -31,9 +31,21 @@ zeroize = "1.9.2"
 libc = "0.2.192"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Devices_Usb", "Win32_Foundation", "Win32_Networking_WinSock", "Win32_System_RemoteDesktop", "Win32_System_WindowsProgramming"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display", "Win32_Devices_Properties", "Win32_Devices_Usb", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinSock", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_WindowsProgramming"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+ddc = "0.2"
+ddc-i2c = { version = "0.2", default-features = false }
+i2c = "0.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ddc = "0.2"
 ddc-i2c = { version = "0.2", default-features = false, features = ["with-linux"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10.1"
+io-kit-sys = "0.5.0"
+
+[target.'cfg(windows)'.dev-dependencies]
+ddc = "0.2"
+ddc-i2c = { version = "0.2", default-features = false }
 i2c = "0.1"

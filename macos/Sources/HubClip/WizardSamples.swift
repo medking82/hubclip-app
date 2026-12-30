@@ -11,6 +11,7 @@
             var typed = ""
             var login = true
             var paste = false
+            var choosesNothing = false
 
             init(_ name: String, _ step: SetupStep, joined: Bool = false, words: WizardWords) {
                 self.name = name
@@ -25,9 +26,22 @@
                 let model = SetupModel(view: view) { [view] _ in view }
                 let controls = WizardControls(model: model, words: words, sample: true,
                                               address: address, digits: typed, pasteAllowed: paste, login: login)
+                if choosesNothing { controls.chooseNothing() }
                 return WizardView(controls: controls).frame(width: 520, height: 680)
                     .environment(\.locale, Locale(identifier: words.language))
             }
+        }
+
+        static func monitors(_ words: WizardWords) -> [Screen] {
+            [("Dell U2723QE", 1, 0x0F), (words.language.hasPrefix("zh") ? "书桌显示器" : "Desk Monitor", 2, 0x1B)].map { name, model, input in
+                Screen(id: .monitor(maker: "XYZ", model: model, serial: 0, serialText: nil, name: name),
+                       name: name, input: input, enabled: true)
+            }
+        }
+
+        static func screens(_ words: WizardWords) -> [Screen] {
+            [Screen(id: .tv, name: words.language.hasPrefix("zh") ? "客厅电视" : "Living Room TV", input: 1, enabled: true),
+             monitors(words)[0]]
         }
 
         static func fixtures(words: WizardWords) -> [Fixture] {
@@ -64,10 +78,12 @@
                     $0.view.tv = nil
                     $0.view.input = nil
                     $0.view.peer = nil
+                    $0.view.screens = []
                 },
                 fixture("checkJoined", .check) {
                     $0.view.joined = true
                     $0.view.input = 2
+                    $0.view.screens[0].input = 2
                 },
                 fixture("joinWrong", .join) {
                     $0.typed = "482919"
@@ -94,10 +110,39 @@
                     $0.view.tv = tv
                     $0.view.tvs = [tv]
                     if step == .check {
+                        $0.view.screens[0].name = tv
                         $0.view.peer = words.language.hasPrefix("zh") ? "摆在书桌上的另一台名字长到需要在电脑轮廓内收起的电脑" : "An Extremely Long Name for the Other Computer on the Desk"
                     }
                 })
             }
+            let tv = words.language.hasPrefix("zh") ? "客厅电视" : "Living Room TV"
+            let two = monitors(words)
+            let one = [two[0]]
+            func with(_ name: String, _ step: SetupStep, tv: String?, _ monitors: [Screen], _ update: (inout Fixture) -> Void = { _ in }) {
+                all.append(fixture(name, step) {
+                    $0.view = setupExampleWithMonitors(step: step, tv: tv, monitors: monitors, peer: "PC")
+                    $0.view.side = .here
+                    update(&$0)
+                })
+            }
+            with("foundTvAndMonitor", .tvFound, tv: tv, one)
+            with("foundOnlyMonitor", .tvFound, tv: nil, one)
+            with("foundTwoTvsAndMonitor", .tvFound, tv: tv, one) {
+                $0.view.tvs.append(words.language.hasPrefix("zh") ? "客房电视" : "Guest Room TV")
+            }
+            with("foundNothingChosen", .tvFound, tv: tv, one) { $0.choosesNothing = true }
+            with("monitorInput", .monitorInput, tv: tv, one)
+            with("monitorPick", .monitorPick, tv: tv, one)
+            with("monitorPickThree", .monitorPick, tv: tv, one) { $0.view.monitorInputs.removeLast() }
+            with("monitorPickBusy", .monitorPick, tv: tv, one) {
+                $0.view.monitorInputs = []
+                $0.view.monitorBusy = true
+            }
+            with("monitorSilent", .monitorSilent, tv: tv, one)
+            with("monitorSilentAlike", .monitorSilent, tv: tv, one) { $0.view.trouble = .monitorsAlike }
+            with("checkTwoScreens", .check, tv: tv, one)
+            with("checkOnlyMonitor", .check, tv: nil, one)
+            with("checkThreeScreens", .check, tv: tv, two)
             return all
         }
     }

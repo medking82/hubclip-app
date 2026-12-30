@@ -17,6 +17,9 @@ if ($Release) {
     $env:CARGO_TARGET_DIR = $target = Join-Path $neutral 'target'
     $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$(rustc --print sysroot)=/rust", "--remap-path-prefix=$root=/hubclip") -join [char]0x1f
 } else { Remove-Item Env:HUBCLIP_RELEASE -ErrorAction SilentlyContinue }
+# Two calls, so that the program and the DLL do not share features.
+cargo build --release --locked -p hubclip --manifest-path (Join-Path $root 'Cargo.toml')
+if ($LASTEXITCODE) { throw 'The command line did not build.' }
 cargo build --release --locked -p hubclip-windows --manifest-path (Join-Path $root 'Cargo.toml')
 if ($LASTEXITCODE) { throw 'The core did not build.' }
 
@@ -37,10 +40,13 @@ $references += 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAu
     $references (Get-ChildItem "$PSScriptRoot\src\*.cs").FullName "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'The app did not build.' }
 Copy-Item (Join-Path $target 'release\hubclip_core_windows.dll') $out
+# Windows would take hubclip.exe for the app itself.
+Copy-Item (Join-Path $target 'release\hubclip.exe') "$out\hubclip-command.exe"
 & $csc /nologo /noconfig /nostdlib /target:winexe /platform:x64 /optimize /warnaserror /langversion:latest /utf8output `
     "/out:$out\HubClipSetup.exe" "/win32icon:$root\icons\windows.ico" "/win32manifest:$PSScriptRoot\app.manifest" `
     $references "/r:$net\Microsoft.CSharp.dll" "/resource:$out\HubClip.exe,HubClip.exe" `
     "/resource:$out\hubclip_core_windows.dll,hubclip_core_windows.dll" `
+    "/resource:$out\hubclip-command.exe,hubclip-command.exe" `
     "/resource:$root\LICENSE,LICENSE.txt" "/resource:$root\THIRD-PARTY.txt,THIRD-PARTY.txt" `
     "$PSScriptRoot\setup\Setup.cs" "$PSScriptRoot\src\WindowsInstall.cs" "$PSScriptRoot\src\Words.cs" "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'Setup did not build.' }

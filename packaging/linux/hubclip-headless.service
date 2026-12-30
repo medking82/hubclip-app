@@ -1,0 +1,11 @@
+[Unit]
+Description=HubClip: clipboard shared with other computers, without a desktop
+
+[Service]
+ExecStart=%h/.local/bin/hubclip run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

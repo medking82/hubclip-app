@@ -22,6 +22,7 @@ builds = [
     ("linux/Cargo.toml", "hubclip-window", "x86_64-unknown-linux-gnu"),
     ("Cargo.toml", "hubclip", "aarch64-apple-darwin"),
     ("Cargo.toml", "hubclip-ffi", "aarch64-apple-darwin"),
+    ("Cargo.toml", "hubclip", "x86_64-pc-windows-msvc"),
     ("Cargo.toml", "hubclip-windows", "x86_64-pc-windows-msvc"),
 ]
 # These crates carry no licence file. The texts are from their own repositories.
