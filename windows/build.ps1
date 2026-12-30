@@ -42,11 +42,17 @@ if ($LASTEXITCODE) { throw 'The app did not build.' }
 Copy-Item (Join-Path $target 'release\hubclip_core_windows.dll') $out
 # Windows would take hubclip.exe for the app itself.
 Copy-Item (Join-Path $target 'release\hubclip.exe') "$out\hubclip-command.exe"
+# Its bytes change only with its code, so that updates can leave it alone.
+New-Item -ItemType Directory -Force "$out\short" | Out-Null
+& $csc /nologo /noconfig /nostdlib /target:exe /platform:x64 /optimize /deterministic /warnaserror /langversion:latest /utf8output `
+    "/out:$out\short\hubclip.exe" "/pathmap:$PSScriptRoot=." "/r:$net\mscorlib.dll" "/r:$net\System.dll" "$PSScriptRoot\setup\Launcher.cs"
+if ($LASTEXITCODE) { throw 'The short command did not build.' }
 & $csc /nologo /noconfig /nostdlib /target:winexe /platform:x64 /optimize /warnaserror /langversion:latest /utf8output `
     "/out:$out\HubClipSetup.exe" "/win32icon:$root\icons\windows.ico" "/win32manifest:$PSScriptRoot\app.manifest" `
     $references "/r:$net\Microsoft.CSharp.dll" "/resource:$out\HubClip.exe,HubClip.exe" `
     "/resource:$out\hubclip_core_windows.dll,hubclip_core_windows.dll" `
     "/resource:$out\hubclip-command.exe,hubclip-command.exe" `
+    "/resource:$out\short\hubclip.exe,short-command" `
     "/resource:$root\LICENSE,LICENSE.txt" "/resource:$root\THIRD-PARTY.txt,THIRD-PARTY.txt" `
     "$PSScriptRoot\setup\Setup.cs" "$PSScriptRoot\src\WindowsInstall.cs" "$PSScriptRoot\src\Words.cs" "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'Setup did not build.' }

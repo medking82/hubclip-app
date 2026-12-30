@@ -1,7 +1,7 @@
 //! Answers the command line for the Mac app. The app owns the pasteboard and
 //! draws the history, so it hears of every change as if the other computer had
 //! made it.
-use crate::{Clip, ClipListener, Core, clip};
+use crate::{Clip, ClipListener, Core, UPDATER, clip};
 use anyhow::{Context, Result, bail, ensure};
 use hubclip_core::local::{Answer, Preferences, Request, State};
 use hubclip_core::service::{NOT_KEPT, read_png};
@@ -86,8 +86,14 @@ impl Command {
                 let done = screen::connect(&tv.host)?.show(tv.hdmi)?;
                 ensure!(done != screen::Switched::TvOff, "the TV is off");
             }
+            Request::Update => {
+                if let Some((updater, last)) = UPDATER.get() {
+                    // So that whoever asked does not take the last answer for this one.
+                    *last.lock().unwrap() = update::Status::Looking;
+                    updater.ask();
+                }
+            }
             Request::Prefer(_)
-            | Request::Update
             | Request::Pair
             | Request::EnableScreen(..)
             | Request::RemoveScreen(_) => bail!("change this in HubClip's settings"),
@@ -105,7 +111,7 @@ impl Command {
             // The app keeps its own.
             preferences: Preferences::default(),
             version: update::VERSION.into(),
-            update: None,
+            update: UPDATER.get().map(|(_, last)| last.lock().unwrap().clone()),
             needs_setup: false,
             screens: self.core.store.screens(),
         }))

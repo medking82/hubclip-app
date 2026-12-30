@@ -292,7 +292,11 @@ impl Service {
                 self.skips_private.store(p.skips_private, Ordering::Relaxed);
                 *self.preferences.lock().unwrap() = p;
             }
-            Request::Update => self.updater.ask(),
+            Request::Update => {
+                // So that whoever asked does not take the last answer for this one.
+                *self.update.lock().unwrap() = update::Status::Looking;
+                self.updater.ask();
+            }
             Request::Setup(ask) => {
                 let view = status.setup_view(self.wizard.ask(ask), &self.store);
                 return Ok(Answer::Setup(view));

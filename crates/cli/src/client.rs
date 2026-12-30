@@ -4,16 +4,19 @@ use hubclip_core::clipboard::{Content, Entry, MAX_IMAGE};
 use hubclip_core::local::{Request, State};
 use hubclip_core::setup::{Ask, Digits, Item, Step, Trouble, View};
 use hubclip_core::socket;
+use hubclip_core::update::Status;
 use serde_json::{Value, json};
 use std::io::{ErrorKind, IsTerminal, Read, Write};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, thread};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// Letters of an id that people see and type.
 const SHORT: usize = 8;
 const LOOK: Duration = Duration::from_millis(300);
+/// Longer than the updater waits before it says that the new version did not start.
+const RESTART: Duration = Duration::from_secs(90);
 
 /// False if there is no such command.
 pub fn run(command: &str, args: &[String]) -> Result<bool> {
@@ -58,11 +61,57 @@ pub fn run(command: &str, args: &[String]) -> Result<bool> {
                 println!("Cleared here. The other computer follows once it is connected.");
             }
         }
+        ("update", []) => update()?,
         ("link", []) => show_digits()?,
         ("link", digits) => join(&digits.concat())?,
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// The running HubClip does the work, and is a newer one afterwards.
+fn update() -> Result<()> {
+    let old = ask(&Request::State)?;
+    ensure!(
+        old.update.is_some(),
+        "this HubClip was built from source; build it again to update it"
+    );
+    eprintln!("Looking for a new version. Downloading one can take a minute…");
+    let mut state = ask(&Request::Update)?;
+    let new = loop {
+        match state.update {
+            Some(Status::Newest) => {
+                println!("HubClip {} is the newest version.", state.version);
+                return Ok(());
+            }
+            Some(Status::Failed(why)) => bail!("not updated: {why}"),
+            Some(Status::Installing(new)) => break new,
+            _ => thread::sleep(LOOK),
+        }
+        // It may be replaced between two looks.
+        match ask(&Request::State) {
+            Ok(now) => state = now,
+            Err(_) => break String::new(),
+        }
+        if state.version != old.version {
+            break state.version;
+        }
+    };
+    eprintln!("Installing HubClip {new}…");
+    let until = Instant::now() + RESTART;
+    while Instant::now() < until {
+        if let Ok(now) = ask(&Request::State) {
+            if now.version != old.version {
+                println!("HubClip is now {}.", now.version);
+                return Ok(());
+            }
+            if let Some(Status::Failed(why)) = now.update {
+                bail!("not updated: {why}");
+            }
+        }
+        thread::sleep(LOOK);
+    }
+    bail!("the new version did not answer; open HubClip and look at its version")
 }
 
 pub fn ask(request: &Request) -> Result<State> {

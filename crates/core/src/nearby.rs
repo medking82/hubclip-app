@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 pub const SERVICE: &str = "_hubclip._tcp.local.";
 /// Not `SERVICE`: a wizard must not take a linked computer for one that pairs.
 const LINK_SERVICE: &str = "_hubclip-link._tcp.local.";
+/// The one after the clipboard's own, which may be in use while pairing.
+const PORT: u16 = crate::sync::PORT + 1;
 pub(crate) const VERSION: &str = "1";
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const MAX_FRAME: usize = 4096;
@@ -215,7 +217,10 @@ impl Nearby {
     ) -> Result<Self> {
         let hello = Hello::new(role, name, session)?;
         let host = local_host(host).ok_or_else(|| anyhow!("Expected a .local hostname"))?;
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        // Any port does, as the other computer is told which. A fixed one can be
+        // let through a firewall.
+        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT))
+            .or_else(|_| TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let session: String = hello.session.iter().map(|n| format!("{n:02x}")).collect();

@@ -17,7 +17,7 @@ use hubclip_core::sync::{Notice, Notify, Shared};
 use hubclip_core::update::{self, Updater};
 use hubclip_core::{config, detector, follow, once, screen, sharing, socket};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 
 uniffi::setup_scaffolding!();
@@ -132,6 +132,9 @@ pub trait UpdateHost: Send + Sync {
 
 struct Host(Arc<dyn UpdateHost>);
 
+/// The app's updater and what it did last, for the command line.
+pub(crate) static UPDATER: OnceLock<(Arc<Updater>, Mutex<update::Status>)> = OnceLock::new();
+
 impl update::Host for Host {
     fn automatic(&self) -> bool {
         self.0.automatic()
@@ -142,6 +145,9 @@ impl update::Host for Host {
     }
 
     fn changed(&self, status: &update::Status) {
+        if let Some((_, last)) = UPDATER.get() {
+            *last.lock().unwrap() = status.clone();
+        }
         self.0.changed(match status.clone() {
             update::Status::Unknown => UpdateStatus::Unknown,
             update::Status::Looking => UpdateStatus::Looking,
@@ -172,6 +178,7 @@ pub fn start_updates(host: Arc<dyn UpdateHost>) -> Option<Arc<Updates>> {
         return None;
     }
     let updater = Arc::<Updater>::default();
+    let _ = UPDATER.set((updater.clone(), Mutex::new(update::Status::Unknown)));
     let running = updater.clone();
     thread::spawn(move || running.run(&Host(host)));
     Some(Arc::new(Updates(updater)))
