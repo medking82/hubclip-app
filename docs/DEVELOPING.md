@@ -61,6 +61,14 @@ Only builds with `HUBCLIP_RELEASE` set update themselves; the two scripts set it
 - **Without a desktop** the service has no system clipboard: what arrives is only kept in the history. `install.sh --headless` installs `hubclip-headless.service`, which starts with the computer instead of the desktop, and an update sees from the installed unit which kind it is. Without Avahi the service answers for its own `.local` name and looks up others itself.
 - **MCP** is written by hand on stdio. It speaks 2026-07-28, which has no handshake, and the versions with `initialize` back to 2024-11-05. It has no tool that removes, clears or links, because text on the clipboard can come from anywhere and could talk a model into it.
 
+## Linking and its ports
+
+Both computers of a pair advertise themselves by mDNS and dial each other; the first connection that completes is used. Whichever side dialled then keeps the other's name as `peer` and connects to its TCP port 47815, so one firewall is never in the way. Linking itself listens on 47816 while the digits are shown, or on any free port if that one is taken, and the advertisement says which.
+
+## Questions in the terminal
+
+Nobody has to type yes or no. Where there is a choice, the arrow keys choose, Enter confirms and Esc leaves. Every choice can also be given as an argument, and without a terminal the command never waits for a key, so that scripts and AI tools can use it. `crates/cli/src/connect.rs` is the example.
+
 ## One copy at a time
 
 `crates/core/src/once.rs` locks `~/.config/hubclip/running.lock` while HubClip runs. The system releases it when the program ends, so neither a crash nor the restart after an update is held up.

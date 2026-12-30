@@ -68,3 +68,8 @@ if [ -n "$headless" ] && [ "$(loginctl show-user "$(id -u)" --property=Linger --
 	loginctl enable-linger 2>/dev/null ||
 		echo "To keep HubClip running after you log out: sudo loginctl enable-linger $(id -un)" >&2
 fi
+# Ubuntu adds the folder at login, if it exists by then.
+case ":$PATH:" in
+*":$bin:"*) ;;
+*) [ -z "$headless" ] || echo "Log out and in once; then the command is: hubclip" >&2 ;;
+esac

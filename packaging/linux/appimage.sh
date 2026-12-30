@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 docker build -q -t hubclip-release - >/dev/null <<'END'
 FROM ubuntu:24.04
-RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y --no-install-recommends gcc libc6-dev pkg-config libgtk-4-dev libadwaita-1-dev squashfs-tools >/dev/null
+RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y --no-install-recommends ca-certificates gcc libc6-dev pkg-config libgtk-4-dev libadwaita-1-dev squashfs-tools >/dev/null
 END
 build=target/appimage
 mkdir -p "$build/bin" dist

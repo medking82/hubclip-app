@@ -28,6 +28,8 @@ namespace HubClip
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HubClip";
         static string Folder => WindowsInstall.ProgramFolder;
         static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HubClip.lnk");
+        // In a folder that Windows has on every user's PATH, so nothing there changes.
+        static string ShortCommand => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\hubclip.exe");
         static string Version => typeof(Setup).Assembly.GetName().Version.ToString(3);
 
         [STAThread]
@@ -77,6 +79,7 @@ namespace HubClip
                 }
                 WindowsInstall.StartAtLogin(false, null);
                 File.Delete(Shortcut);
+                if (File.Exists(ShortCommand)) Retry(() => File.Delete(ShortCommand));
                 foreach (var file in Carried.Append(Installer)) Retry(() => File.Delete(Path.Combine(Folder, file)));
                 if (Directory.Exists(Folder) && !Directory.EnumerateFileSystemEntries(Folder).Any()) Directory.Delete(Folder);
                 Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
@@ -145,6 +148,7 @@ namespace HubClip
         static void Install(bool start)
         {
             Directory.CreateDirectory(Folder);
+            foreach (var left in Directory.GetDirectories(Folder).Where(d => Guid.TryParseExact(Path.GetFileName(d), "N", out _))) TryDelete(left);
             var stage = Directory.CreateDirectory(Path.Combine(Folder, Guid.NewGuid().ToString("N"))).FullName;
             var backup = Directory.CreateDirectory(Path.Combine(stage, "old")).FullName;
             var files = Carried.Append(Installer).ToArray();
@@ -180,10 +184,11 @@ namespace HubClip
                     throw;
                 }
             }
-            finally { if (!keepBackup) Directory.Delete(stage, true); }
+            finally { if (!keepBackup) TryDelete(stage); }
 
             var app = Path.Combine(Folder, App);
             CreateShortcut(app);
+            PutShortCommand();
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 key.SetValue("DisplayName", "HubClip");
@@ -197,6 +202,23 @@ namespace HubClip
                 key.SetValue("EstimatedSize", (int)(files.Sum(file => new FileInfo(Path.Combine(Folder, file)).Length) / 1024));
             }
             WindowsInstall.StartAtLogin(start, app);
+        }
+
+        /// The full path works without it. It hardly ever changes, so an update
+        /// that `hubclip` itself asked for leaves it alone.
+        static void PutShortCommand()
+        {
+            using (var resource = typeof(Setup).Assembly.GetManifestResourceStream("short-command"))
+            using (var bytes = new MemoryStream())
+            {
+                resource.CopyTo(bytes);
+                try
+                {
+                    if (!File.Exists(ShortCommand) || !File.ReadAllBytes(ShortCommand).SequenceEqual(bytes.ToArray()))
+                        File.WriteAllBytes(ShortCommand, bytes.ToArray());
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
         }
 
         static void CreateShortcut(string app)
@@ -214,6 +236,14 @@ namespace HubClip
                 finally { Marshal.FinalReleaseComObject(shortcut); }
             }
             finally { Marshal.FinalReleaseComObject(shell); }
+        }
+
+        /// The old command stays while an AI tool or `hubclip update` runs it. The
+        /// next update removes it.
+        static void TryDelete(string folder)
+        {
+            try { Directory.Delete(folder, true); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
 
         static void Retry(Action action)

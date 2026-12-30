@@ -86,17 +86,11 @@ The [wizard](#set-up-with-the-wizard) does this for you. By hand, do this on bot
 
 2. Turn the TV on, run this in the terminal, and choose Allow on the TV.
 
-   Mac:
-
    ```bash
-   /Applications/HubClip.app/Contents/MacOS/hubclip-command pair
+   hubclip pair
    ```
 
-   Ubuntu:
-
-   ```bash
-   ~/.local/bin/hubclip pair
-   ```
+   If the terminal does not know `hubclip`, see [Use it from the terminal](#use-it-from-the-terminal).
 
    Windows: restart HubClip, open its settings and choose Pair Again under Screens.
 
@@ -118,17 +112,11 @@ By hand:
 
 1. On one computer, run this in the terminal. It creates the key file `~/.config/hubclip/clipboard-key`.
 
-   Mac:
-
    ```bash
-   /Applications/HubClip.app/Contents/MacOS/hubclip-command new-clipboard-key
+   hubclip new-clipboard-key
    ```
 
-   Ubuntu:
-
-   ```bash
-   ~/.local/bin/hubclip new-clipboard-key
-   ```
+   If the terminal does not know `hubclip`, see [Use it from the terminal](#use-it-from-the-terminal).
 
    On Windows there is no command for this. Use the wizard, or do this step on the Mac or the Ubuntu computer.
 
@@ -144,19 +132,38 @@ By hand:
 
 The computer without `peer` waits for the other one. If its firewall is on, let in TCP port 47815.
 
+### Firewalls
+
+If you link with the six digits and only one of the two computers has a firewall, you need not open anything: HubClip connects from the side that can. If both have one, let in TCP ports 47815 and 47816 on one of them. The first is for the clipboard, the second only for linking. HubClip 0.5.1 and newer use it; with older versions, turn off one of the firewalls while you link. The computers find each other by mDNS, UDP port 5353, which Ubuntu's firewall lets in by itself.
+
+A port that refuses a connection is no fault by itself. HubClip opens 47816 only while it links, and 47815 only on the one computer that waits for the other.
+
 To stop sharing, write `sync = false` below `[clipboard]`.
 
 ## Use it from the terminal
 
 HubClip has a command for the clipboard on all three systems. It talks to the HubClip that is running, so HubClip must be open; on Ubuntu its service is enough.
 
-| | The full command |
+Type `hubclip` and one of the commands below. If the terminal does not know it:
+
+- **Mac:** run this line once and open a new terminal window. It gives the command its short name and needs no password.
+
+  ```bash
+  echo 'alias hubclip=/Applications/HubClip.app/Contents/MacOS/hubclip-command' >> ~/.zshrc
+  ```
+
+  If HubClip is in the Applications folder inside your home folder, write `~/Applications` in place of `/Applications`.
+
+- **Ubuntu:** log out and in once after the first installation.
+- **Windows:** this works with HubClip 0.5.1 and newer, in a new terminal window.
+
+Scripts, and AI tools in particular, may need the full path:
+
+| | Full path |
 |---|---|
 | Mac | `/Applications/HubClip.app/Contents/MacOS/hubclip-command` |
 | Ubuntu | `~/.local/bin/hubclip` |
 | Windows | `%LOCALAPPDATA%\Programs\HubClip\hubclip-command.exe` |
-
-It is written as `hubclip` below.
 
 | Command | What it does |
 |---|---|
@@ -169,6 +176,8 @@ It is written as `hubclip` below.
 | `hubclip pin 1a2b`, `unpin`, `remove` | pins, unpins or removes that entry |
 | `hubclip clear` | clears the history on this and the linked computers, except pinned entries |
 | `hubclip link` | shows six digits to type on the other computer; `hubclip link 123456` joins one that shows them |
+| `hubclip update` | looks for a new version now and installs it; HubClip starts again by itself |
+| `hubclip connect` | connects the [AI tools](#let-an-ai-tool-use-the-clipboard) on this computer |
 | `hubclip status` | shows where the clipboard, the hub and the TV stand |
 
 In Windows PowerShell 5.1, text piped to the command loses Chinese and other letters outside English. Give the text in quotes or use `--file` there.
@@ -195,22 +204,32 @@ A server or any other Ubuntu computer without a screen can share the clipboard t
 3. Link the two computers. On the other computer, open the [wizard](#set-up-with-the-wizard) until it shows six digits, then type them on this one:
 
    ```bash
-   ~/.local/bin/hubclip link 123456
+   hubclip link 123456
    ```
 
-   Or run `~/.local/bin/hubclip link` here and type its digits in the wizard over there. Both computers must be on the same network.
+   If this computer does not know `hubclip` yet, log out and in once.
 
-4. Try it: copy something on the other computer, then run `~/.local/bin/hubclip paste` here.
+   Or run `hubclip link` here and type its digits on the other computer, in the wizard or in its terminal with `hubclip link 123456`. Both computers must be on the same network.
 
-If a firewall is on, let in TCP port 47815 on the computer that showed the digits. The history is cleared after each restart, as on a desktop. To add the window later, run the AppImage with `install --desktop`.
+4. Try it: copy something on the other computer, then run `hubclip paste` here. The other way works too: `echo hello | hubclip copy` here, then paste over there.
+
+[About firewalls](#firewalls), if the two do not find each other. The history is cleared after each restart of the computer. It can also be cleared when HubClip starts again after a new login, for example over SSH; pinned entries stay. To add the window later, run the AppImage with `install --desktop`.
 
 ## Let an AI tool use the clipboard
 
 HubClip has an MCP server, so that Claude, Codex, Cursor and other AI tools that support MCP can use the clipboard. It is part of the command above and starts nothing on the network. The AI tool must run on a computer with HubClip; one that runs only on a website or in the cloud cannot reach it.
 
+### Choose from a list
+
+```bash
+hubclip connect
+```
+
+It lists the AI tools on this computer. Choose one with the arrow keys and press Enter; Esc ends it. Then start the tool again. In a script, or when an AI tool does it for you, give the names: `hubclip connect claude codex`. It knows Claude Code, Codex, Hermes Agent, OpenCode, Qwen Code, Gemini CLI, GitHub Copilot CLI and Antigravity, and needs HubClip 0.5.1 or newer.
+
 ### Tools with a command
 
-Run the line for your tool once. These lines are for Ubuntu. On a Mac, write `/Applications/HubClip.app/Contents/MacOS/hubclip-command` in place of `~/.local/bin/hubclip`; in PowerShell on Windows, write `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`.
+`hubclip connect` runs these lines for you. To do it by hand, run the line for your tool once. These lines are for Ubuntu. On a Mac, write `/Applications/HubClip.app/Contents/MacOS/hubclip-command` in place of `~/.local/bin/hubclip`; in PowerShell on Windows, write `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`.
 
 | Tool | Command | Tried |
 |---|---|---|
@@ -228,6 +247,7 @@ Run the line for your tool once. These lines are for Ubuntu. On a Mac, write `/A
 - The Codex command also covers the ChatGPT desktop app and Codex in an editor, which share its settings.
 - Run the OpenCode command in your home folder, so that it applies everywhere.
 - Gemini CLI starts HubClip only in folders you have told it to trust.
+- Hermes Agent asks whether to enable the tools. Answer with Y; nothing is saved otherwise. In a script, put `yes |` in front of the command.
 - If Hermes Agent says that the MCP package is missing, install it with `pip install 'hermes-agent[mcp]'` and add HubClip again.
 
 ### Tools with a settings file
@@ -253,6 +273,20 @@ Add this to the tool's file and start the tool again. The path is the Mac's. Alw
 | Antigravity | `~/.gemini/config/mcp_config.json` | not tried |
 
 **VS Code:** open the Command Palette, run **MCP: Add Server**, choose **Command (stdio)**, and enter the full path followed by `mcp`. Not tried.
+
+### An AI tool on another computer
+
+**Connect the tool to the HubClip on its own computer**, as above. Once the two computers are linked, that HubClip has the new copies of both, and what the tool copies reaches both. An AI tool on your Mac can so read what was copied on a server without a desktop, and the other way round.
+
+Only if the tool's computer has no HubClip, SSH can carry the connection to one that has. You must be able to log in there with a key, without typing a password, and each session of the tool opens an SSH connection of its own. HubClip opens no network port for AI tools, so there is no way without SSH. Write your own computer in place of `server`; the path is Ubuntu's.
+
+| Tool | Command |
+|---|---|
+| Claude Code | `claude mcp add -s user hubclip-server -- ssh -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+| Codex | `codex mcp add hubclip-server -- ssh -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+| Hermes Agent | `hermes mcp add hubclip-server --command ssh --args -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+
+All three connected in December 2026.
 
 ### Any other tool
 
@@ -330,7 +364,7 @@ HubClip's Windows installer is not signed yet, so Windows does not know who made
 | | |
 |---|---|
 | Mac | Apple silicon, macOS 14 or later. Tried only on macOS 27.3. |
-| Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. Without a desktop it has been tried only in a container. |
+| Linux | Ubuntu 24.04 or later. Tried only on 26.04. Other GNOME desktops need GTK 4.14 and libadwaita 1.5. Without a desktop it has been tried on one server, linked with a Mac. |
 | Windows | Beta. 64-bit Windows 11, tried on two computers, one of them with a hub, a TV and a Mac beside it. Going away and back within a few seconds works since 0.4.0, tested with simulated hub presses on a Windows computer. If the two computers are not connected in HubClip, the TV may still stay behind when you come back after about 2 seconds. |
 | Hub | Tried only with the UGREEN CM691. Another hub that switches the same way may work once its model is described in the settings file; see [Other hubs](DEVELOPING.md#other-hubs). |
 | TV | LG TVs with webOS, tried on one, an OLED from 2025. Other TVs do not work yet. |

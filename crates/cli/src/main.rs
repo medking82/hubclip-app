@@ -2,6 +2,7 @@ use anyhow::{Result, bail, ensure};
 use hubclip_core::{Event, config, follow, hub, live::Live, once, screen, sync, update};
 use std::sync::Arc;
 mod client;
+mod connect;
 #[cfg(target_os = "linux")]
 mod linux;
 mod mcp;
@@ -22,13 +23,17 @@ The clipboard, while HubClip runs:
   clear                forgets all but pinned entries, on linked computers too
   link                 shows six digits to type on the other computer
   link <digits>        links with the computer that shows these digits
-  mcp                  lets an AI tool use the clipboard, over MCP on stdio
+
+AI tools:
+  connect [tool...]    connects the AI tools on this computer to the clipboard
+  mcp                  what a connected tool runs: MCP on stdio
 
 The hub and the TV:
   status               where the clipboard, the hub and the TV stand
   pair                 asks the TV for permission
   show                 switches the TV to this computer
 
+  update               looks for a new version now and installs it
   run                  runs HubClip itself, as the Linux service does
   new-clipboard-key    makes a key file for linking by hand
   --version";
@@ -64,6 +69,7 @@ fn main() -> Result<()> {
             println!("{:?}", screen::connect(&c.tv.host)?.show(c.tv.hdmi)?);
         }
         "mcp" => mcp::run()?,
+        "connect" => connect::run(rest)?,
         _ => {
             if !client::run(command, rest)? {
                 bail!(USAGE);

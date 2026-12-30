@@ -86,17 +86,11 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 
 2. 打开电视，在终端运行下面的命令，然后在电视上选“允许”。
 
-   Mac：
-
    ```bash
-   /Applications/HubClip.app/Contents/MacOS/hubclip-command pair
+   hubclip pair
    ```
 
-   Ubuntu：
-
-   ```bash
-   ~/.local/bin/hubclip pair
-   ```
+   提示找不到 `hubclip` 的话，看[在终端里使用](#在终端里使用)。
 
    Windows：重启 HubClip，打开设置，在“屏幕”里点“重新配对”。
 
@@ -118,17 +112,11 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 
 1. 在其中一台的终端运行下面的命令，生成密钥文件 `~/.config/hubclip/clipboard-key`。
 
-   Mac：
-
    ```bash
-   /Applications/HubClip.app/Contents/MacOS/hubclip-command new-clipboard-key
+   hubclip new-clipboard-key
    ```
 
-   Ubuntu：
-
-   ```bash
-   ~/.local/bin/hubclip new-clipboard-key
-   ```
+   提示找不到 `hubclip` 的话，看[在终端里使用](#在终端里使用)。
 
    Windows 上没有这条命令。请用设置向导，或者在 Mac 或 Ubuntu 那台上做这一步。
 
@@ -144,19 +132,38 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 
 没有写 `peer` 的那台负责等待连接。它如果开着防火墙，要放行 TCP 47815 端口。
 
+### 防火墙
+
+用 6 位数字连接时，如果只有一台开着防火墙，什么端口都不用放行，HubClip 会从能连通的那一边连接。两台都开着的话，在其中一台放行 TCP 47815 和 47816 端口。47815 用来同步剪贴板，47816 只在配对时使用。0.5.1 起固定用 47816；更早的版本，请在配对时先关掉其中一台的防火墙。两台电脑靠 mDNS（UDP 5353 端口）找到对方，Ubuntu 自带的防火墙默认放行这个端口。
+
+端口拒绝连接不一定是故障。47816 只在配对时打开，47815 只在负责等待连接的那一台打开。
+
 想停止共用，就在 `[clipboard]` 下面写 `sync = false`。
 
 ## 在终端里使用
 
 三个系统上，HubClip 都带一个管理剪贴板的命令。它要和正在运行的 HubClip 通信，所以 HubClip 要先开着；在 Ubuntu 上，后台服务在运行就行。
 
-| | 完整命令 |
+直接输入 `hubclip` 加下面的命令就行。如果提示找不到 `hubclip`：
+
+- **Mac：** 运行一次下面这行，再新开一个终端窗口。它给命令起一个短名字，不用输入密码。
+
+  ```bash
+  echo 'alias hubclip=/Applications/HubClip.app/Contents/MacOS/hubclip-command' >> ~/.zshrc
+  ```
+
+  如果 HubClip 装在你自己的用户文件夹里的“应用程序”，把 `/Applications` 换成 `~/Applications`。
+
+- **Ubuntu：** 第一次安装后，退出登录再登录一次。
+- **Windows：** 0.5.1 起可以这样用，要新开一个终端窗口。
+
+脚本和 AI 工具可能需要完整路径：
+
+| | 完整路径 |
 |---|---|
 | Mac | `/Applications/HubClip.app/Contents/MacOS/hubclip-command` |
 | Ubuntu | `~/.local/bin/hubclip` |
 | Windows | `%LOCALAPPDATA%\Programs\HubClip\hubclip-command.exe` |
-
-下面都简写成 `hubclip`。
 
 | 命令 | 作用 |
 |---|---|
@@ -169,6 +176,8 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 | `hubclip pin 1a2b`、`unpin`、`remove` | 固定、取消固定或删除那条 |
 | `hubclip clear` | 清空这台和已连接电脑上的历史，保留固定的 |
 | `hubclip link` | 显示 6 位数字，到另一台输入；`hubclip link 123456` 用另一台显示的数字连接 |
+| `hubclip update` | 立即检查新版并安装，装好后 HubClip 会自己重新启动 |
+| `hubclip connect` | 连接这台电脑上的 [AI 工具](#让-ai-工具使用剪贴板) |
 | `hubclip status` | 查看剪贴板、Hub 和电视的状态 |
 
 在 Windows PowerShell 5.1 里，用管道传中文会变成问号。请把文字直接写在引号里，或用 `--file`。
@@ -195,22 +204,32 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 3. 连接两台电脑。在另一台打开[设置向导](#用设置向导设置)，走到显示 6 位数字的那一页，再到这台输入：
 
    ```bash
-   ~/.local/bin/hubclip link 123456
+   hubclip link 123456
    ```
 
-   反过来也可以：在这台运行 `~/.local/bin/hubclip link`，再把显示的数字输入另一台的向导。两台电脑要在同一个网络里。
+   提示找不到 `hubclip` 的话，退出登录再登录一次。
 
-4. 试一下：在另一台复制一段文字，再到这台运行 `~/.local/bin/hubclip paste`。
+   反过来也可以：在这台运行 `hubclip link`，再到另一台输入显示的数字，用向导或者在终端里运行 `hubclip link 123456` 都行。两台电脑要在同一个网络里。
 
-如果开着防火墙，要在显示数字的那台放行 TCP 47815 端口。和有桌面的电脑一样，每次重启后历史会自动清空。以后想加上窗口，用 `install --desktop` 再运行一次 AppImage。
+4. 试一下：在另一台复制一段文字，再到这台运行 `hubclip paste`。反方向也可以：在这台运行 `echo hello | hubclip copy`，再到另一台粘贴。
+
+两台互相找不到的话，看[防火墙](#防火墙)。电脑每次重启后，历史会自动清空。重新登录（比如用 SSH）以后 HubClip 再次启动时，历史也可能清空；固定的条目会保留。以后想加上窗口，用 `install --desktop` 再运行一次 AppImage。
 
 ## 让 AI 工具使用剪贴板
 
 HubClip 自带 MCP 服务，Claude、Codex、Cursor 和其他支持 MCP 的 AI 工具都可以用它读写剪贴板。它就在上面那个命令里，不会另开网络端口。AI 工具要运行在装了 HubClip 的电脑上；只在网页或云端运行的 AI 连不到它。
 
+### 从列表里选
+
+```bash
+hubclip connect
+```
+
+它会列出这台电脑上的 AI 工具。用方向键选，按回车连接，按 Esc 结束，然后重新打开那个工具。在脚本里用，或者让 AI 替你运行时，直接写名字：`hubclip connect claude codex`。它认识 Claude Code、Codex、Hermes Agent、OpenCode、Qwen Code、Gemini CLI、GitHub Copilot CLI 和 Antigravity，需要 HubClip 0.5.1 或更新的版本。
+
 ### 用命令添加的工具
 
-找到你用的工具，把那一行运行一次。下面是 Ubuntu 的写法。在 Mac 上，把 `~/.local/bin/hubclip` 换成 `/Applications/HubClip.app/Contents/MacOS/hubclip-command`；在 Windows 的 PowerShell 里，换成 `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`。
+`hubclip connect` 就是替你运行下面这些命令。想自己来的话，找到你用的工具，把那一行运行一次。下面是 Ubuntu 的写法。在 Mac 上，把 `~/.local/bin/hubclip` 换成 `/Applications/HubClip.app/Contents/MacOS/hubclip-command`；在 Windows 的 PowerShell 里，换成 `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`。
 
 | 工具 | 命令 | 测试情况 |
 |---|---|---|
@@ -228,6 +247,7 @@ HubClip 自带 MCP 服务，Claude、Codex、Cursor 和其他支持 MCP 的 AI �
 - ChatGPT 桌面应用和编辑器里的 Codex 用的是同一份设置，运行一次 Codex 的命令就都有了。
 - OpenCode 的命令请在用户主文件夹里运行，这样所有项目都能用。
 - Gemini CLI 只在你设为信任的文件夹里启动 HubClip。
+- Hermes Agent 会问要不要启用这些工具，要回答 Y，否则不会保存。在脚本里运行时，在命令前面加上 `yes |`。
 - Hermes Agent 提示缺少 MCP 组件的话，先运行 `pip install 'hermes-agent[mcp]'`，再添加一次。
 
 ### 用设置文件添加的工具
@@ -253,6 +273,20 @@ HubClip 自带 MCP 服务，Claude、Codex、Cursor 和其他支持 MCP 的 AI �
 | Antigravity | `~/.gemini/config/mcp_config.json` | 没试过 |
 
 **VS Code：** 打开命令面板，运行 **MCP: Add Server**，选 **Command (stdio)**，输入 HubClip 的完整路径，后面加空格和 `mcp`。没试过。
+
+### AI 工具在另一台电脑上
+
+**让工具连它自己那台电脑上的 HubClip**，按前面的方法添加就行。两台电脑连接以后，两边新复制的内容它都有，工具复制的内容也会传到两边。比如 Mac 上的 AI 工具，可以直接读到在无桌面服务器上复制的内容，反过来也一样。
+
+只有工具所在的电脑没装 HubClip 时，才需要用 SSH 转接到装了的那台。你要能用密钥登录那台电脑，不用输入密码；工具的每个会话都会新开一条 SSH 连接。HubClip 不为 AI 工具开网络端口，所以这种情况只能走 SSH。把 `server` 换成你自己的电脑；这里写的是 Ubuntu 的路径。
+
+| 工具 | 命令 |
+|---|---|
+| Claude Code | `claude mcp add -s user hubclip-server -- ssh -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+| Codex | `codex mcp add hubclip-server -- ssh -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+| Hermes Agent | `hermes mcp add hubclip-server --command ssh --args -o BatchMode=yes -T server .local/bin/hubclip mcp` |
+
+这三个在 2026 年 12 月都测过，能连上。
 
 ### 其他工具
 
@@ -330,7 +364,7 @@ HubClip 的 Windows 安装程序还没有签名，所以 Windows 不知道它是
 | | |
 |---|---|
 | Mac | Apple 芯片，macOS 14 及以上。只在 macOS 27.3 上试过。 |
-| Linux | Ubuntu 24.04 及以上。只在 26.04 上试过。其他 GNOME 桌面需要 GTK 4.14 和 libadwaita 1.5。没有桌面的安装方式只在容器里试过。 |
+| Linux | Ubuntu 24.04 及以上。只在 26.04 上试过。其他 GNOME 桌面需要 GTK 4.14 和 libadwaita 1.5。没有桌面的安装方式在一台服务器上试过，和 Mac 连接正常。 |
 | Windows | 测试版。64 位 Windows 11，在两台电脑上试过，其中一台接了 Hub 和电视，并连着一台 Mac。切走后几秒内又切回来的问题，0.4.0 已修好，在 Windows 电脑上模拟按 Hub 测试通过。两台电脑的 HubClip 没有互相连上时，只停大约 2 秒就切回来，电视仍可能留在另一台。 |
 | Hub | 只在 UGREEN CM691 上试过。切换方式相同的其他 Hub 也许能用，要在设置文件里填写型号信息，见[开发文档](DEVELOPING.md#other-hubs)（英文）。 |
 | 电视 | 使用 webOS 的 LG 电视，只试过一台 2025 年的 OLED。其他电视还不支持。 |
