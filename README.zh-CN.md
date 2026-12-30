@@ -38,7 +38,7 @@
 
 最多保留最近 200 条。目前支持文字和图片，还不支持文件。
 
-也可以[在终端里用命令](docs/GUIDE.zh-CN.md#在终端里使用)复制和粘贴，[没有桌面的 Ubuntu](docs/GUIDE.zh-CN.md#没有桌面的-ubuntu) 也能用。Claude 这类 AI 工具可以通过 [MCP](docs/GUIDE.zh-CN.md#让-ai-工具使用剪贴板) 使用剪贴板。
+也可以[在终端里用命令](docs/GUIDE.zh-CN.md#在终端里使用)复制和粘贴，[没有桌面的 Ubuntu](docs/GUIDE.zh-CN.md#没有桌面的-ubuntu) 也能用。Claude、Codex、Cursor 等 AI 工具可以通过 [MCP](docs/GUIDE.zh-CN.md#让-ai-工具使用剪贴板) 使用剪贴板。
 
 ## 几步设置好
 

@@ -38,7 +38,7 @@ It works right away: copy as usual, then press **Control+Command+V** on a Mac or
 
 It keeps up to 200 recent items. Text and pictures work today; files do not yet.
 
-There is also a [command for the terminal](docs/GUIDE.md#use-it-from-the-terminal), which works on an [Ubuntu computer without a desktop](docs/GUIDE.md#ubuntu-without-a-desktop) too, and an [MCP server](docs/GUIDE.md#let-an-ai-tool-use-the-clipboard) for AI tools such as Claude.
+There is also a [command for the terminal](docs/GUIDE.md#use-it-from-the-terminal), which works on an [Ubuntu computer without a desktop](docs/GUIDE.md#ubuntu-without-a-desktop) too, and an [MCP server](docs/GUIDE.md#let-an-ai-tool-use-the-clipboard) for AI tools such as Claude, Codex and Cursor.
 
 ## Set up in a few steps
 

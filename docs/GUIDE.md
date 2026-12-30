@@ -206,21 +206,33 @@ If a firewall is on, let in TCP port 47815 on the computer that showed the digit
 
 ## Let an AI tool use the clipboard
 
-HubClip has an MCP server, so that Claude and other AI tools that support MCP can use the clipboard. It is part of the command above and starts nothing on the network.
+HubClip has an MCP server, so that Claude, Codex, Cursor and other AI tools that support MCP can use the clipboard. It is part of the command above and starts nothing on the network. The AI tool must run on a computer with HubClip; one that runs only on a website or in the cloud cannot reach it.
 
-In Claude Code on Ubuntu:
+### Tools with a command
 
-```bash
-claude mcp add hubclip -- ~/.local/bin/hubclip mcp
-```
+Run the line for your tool once. These lines are for Ubuntu. On a Mac, write `/Applications/HubClip.app/Contents/MacOS/hubclip-command` in place of `~/.local/bin/hubclip`; in PowerShell on Windows, write `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`.
 
-On a Mac:
+| Tool | Command | Tried |
+|---|---|---|
+| Claude Code | `claude mcp add -s user hubclip -- ~/.local/bin/hubclip mcp` | connected |
+| Codex | `codex mcp add hubclip -- ~/.local/bin/hubclip mcp` | connected |
+| Hermes Agent | `hermes mcp add hubclip --command ~/.local/bin/hubclip --args mcp` | connected |
+| OpenCode | `opencode mcp add hubclip -- ~/.local/bin/hubclip mcp` | connected |
+| Qwen Code | `qwen mcp add hubclip ~/.local/bin/hubclip mcp` | connected |
+| Gemini CLI | `gemini mcp add -s user hubclip ~/.local/bin/hubclip mcp` | connected |
+| GitHub Copilot CLI | `copilot mcp add hubclip -- ~/.local/bin/hubclip mcp` | saved, connecting not tried |
+| Antigravity | `agy mcp add hubclip -- ~/.local/bin/hubclip mcp` | not tried |
 
-```bash
-claude mcp add hubclip -- /Applications/HubClip.app/Contents/MacOS/hubclip-command mcp
-```
+"Connected" means that the tool reached HubClip and saw its functions, tried on Linux in December 2026; Codex was tried on a Mac too.
 
-For tools with a settings file, such as Claude Desktop, use the full path; `~` does not work there:
+- The Codex command also covers the ChatGPT desktop app and Codex in an editor, which share its settings.
+- Run the OpenCode command in your home folder, so that it applies everywhere.
+- Gemini CLI starts HubClip only in folders you have told it to trust.
+- If Hermes Agent says that the MCP package is missing, install it with `pip install 'hermes-agent[mcp]'` and add HubClip again.
+
+### Tools with a settings file
+
+Add this to the tool's file and start the tool again. The path is the Mac's. Always write the full path; `~` does not work here. On Ubuntu it is `/home/your-name/.local/bin/hubclip`, on Windows `C:\\Users\\your-name\\AppData\\Local\\Programs\\HubClip\\hubclip-command.exe`, with doubled backslashes.
 
 ```json
 {
@@ -232,6 +244,21 @@ For tools with a settings file, such as Claude Desktop, use the full path; `~` d
   }
 }
 ```
+
+| Tool | File | Tried |
+|---|---|---|
+| Claude Desktop | Settings, Developer, Edit Config | not tried |
+| Cursor, Grok Build | `~/.cursor/mcp.json` | not tried |
+| Windsurf, Devin | `~/.config/devin/mcp_config.json`; on Windows `%APPDATA%\devin\mcp_config.json` | not tried |
+| Antigravity | `~/.gemini/config/mcp_config.json` | not tried |
+
+**VS Code:** open the Command Palette, run **MCP: Add Server**, choose **Command (stdio)**, and enter the full path followed by `mcp`. Not tried.
+
+### Any other tool
+
+If it supports MCP, look for a way to add a local or stdio server. The command is HubClip's full path, and the only argument is `mcp`. The places above are from the makers' own guides in December 2026 and may move.
+
+### What the tool can do
 
 The tool can list, search and read the history, copy a text, copy an earlier entry again, pin or unpin entries, look at the status, and switch the TV to this computer. It cannot remove entries, clear the history or link computers.
 

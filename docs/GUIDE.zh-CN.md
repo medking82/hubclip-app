@@ -206,21 +206,33 @@ Mac 上想让 HubClip 开机后自动运行，请在它的设置里打开“登�
 
 ## 让 AI 工具使用剪贴板
 
-HubClip 自带 MCP 服务，Claude 和其他支持 MCP 的 AI 工具可以用它读写剪贴板。它就在上面那个命令里，不会另开网络端口。
+HubClip 自带 MCP 服务，Claude、Codex、Cursor 和其他支持 MCP 的 AI 工具都可以用它读写剪贴板。它就在上面那个命令里，不会另开网络端口。AI 工具要运行在装了 HubClip 的电脑上；只在网页或云端运行的 AI 连不到它。
 
-在 Ubuntu 的 Claude Code 里添加：
+### 用命令添加的工具
 
-```bash
-claude mcp add hubclip -- ~/.local/bin/hubclip mcp
-```
+找到你用的工具，把那一行运行一次。下面是 Ubuntu 的写法。在 Mac 上，把 `~/.local/bin/hubclip` 换成 `/Applications/HubClip.app/Contents/MacOS/hubclip-command`；在 Windows 的 PowerShell 里，换成 `"$env:LOCALAPPDATA\Programs\HubClip\hubclip-command.exe"`。
 
-在 Mac 上：
+| 工具 | 命令 | 测试情况 |
+|---|---|---|
+| Claude Code | `claude mcp add -s user hubclip -- ~/.local/bin/hubclip mcp` | 能连上 |
+| Codex | `codex mcp add hubclip -- ~/.local/bin/hubclip mcp` | 能连上 |
+| Hermes Agent | `hermes mcp add hubclip --command ~/.local/bin/hubclip --args mcp` | 能连上 |
+| OpenCode | `opencode mcp add hubclip -- ~/.local/bin/hubclip mcp` | 能连上 |
+| Qwen Code | `qwen mcp add hubclip ~/.local/bin/hubclip mcp` | 能连上 |
+| Gemini CLI | `gemini mcp add -s user hubclip ~/.local/bin/hubclip mcp` | 能连上 |
+| GitHub Copilot CLI | `copilot mcp add hubclip -- ~/.local/bin/hubclip mcp` | 设置能保存，没试连接 |
+| Antigravity | `agy mcp add hubclip -- ~/.local/bin/hubclip mcp` | 没试过 |
 
-```bash
-claude mcp add hubclip -- /Applications/HubClip.app/Contents/MacOS/hubclip-command mcp
-```
+“能连上”是指工具连到了 HubClip，并看到了它提供的功能。这些是 2026 年 12 月在 Linux 上测的，Codex 在 Mac 上也测过。
 
-Claude Desktop 这类用设置文件的工具，要写完整路径，不能用 `~`：
+- ChatGPT 桌面应用和编辑器里的 Codex 用的是同一份设置，运行一次 Codex 的命令就都有了。
+- OpenCode 的命令请在用户主文件夹里运行，这样所有项目都能用。
+- Gemini CLI 只在你设为信任的文件夹里启动 HubClip。
+- Hermes Agent 提示缺少 MCP 组件的话，先运行 `pip install 'hermes-agent[mcp]'`，再添加一次。
+
+### 用设置文件添加的工具
+
+把下面这段加进工具的设置文件，再重新打开工具。这里写的是 Mac 的路径。一定要写完整路径，不能用 `~`。Ubuntu 上是 `/home/你的用户名/.local/bin/hubclip`；Windows 上是 `C:\\Users\\你的用户名\\AppData\\Local\\Programs\\HubClip\\hubclip-command.exe`，反斜杠要写两个。
 
 ```json
 {
@@ -232,6 +244,21 @@ Claude Desktop 这类用设置文件的工具，要写完整路径，不能用 `
   }
 }
 ```
+
+| 工具 | 设置文件 | 测试情况 |
+|---|---|---|
+| Claude Desktop | 在设置的 Developer 里点 Edit Config | 没试过 |
+| Cursor、Grok Build | `~/.cursor/mcp.json` | 没试过 |
+| Windsurf、Devin | `~/.config/devin/mcp_config.json`；Windows 上是 `%APPDATA%\devin\mcp_config.json` | 没试过 |
+| Antigravity | `~/.gemini/config/mcp_config.json` | 没试过 |
+
+**VS Code：** 打开命令面板，运行 **MCP: Add Server**，选 **Command (stdio)**，输入 HubClip 的完整路径，后面加空格和 `mcp`。没试过。
+
+### 其他工具
+
+只要支持 MCP，就找添加本地服务（local 或 stdio）的地方。命令填 HubClip 的完整路径，参数只有一个：`mcp`。上面的位置来自各家 2026 年 12 月的官方文档，以后可能会变。
+
+### AI 工具能做什么
 
 AI 工具可以列出、搜索和读取历史，复制文字，重新复制以前的某一条，固定或取消固定，查看状态，把电视切到这台电脑。它不能删除条目、清空历史或连接电脑。
 
